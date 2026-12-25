@@ -1,12 +1,16 @@
-// Cloudflare Worker entrypoint for PulseATH (serves /api/quote + static assets)
-import { onRequestGet } from './functions/api/quote.js';
+// Cloudflare Worker entrypoint for PulseATH (serves /api/quote, /api/history + static assets)
+import { onRequestGet as handleQuote } from './functions/api/quote.js';
+import { onRequestGet as handleHistory } from './functions/api/history.js';
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
     if (url.pathname === '/api/quote') {
-      return onRequestGet({ request, env, ctx });
+      return handleQuote({ request, env, ctx });
+    }
+    if (url.pathname === '/api/history') {
+      return handleHistory({ request, env, ctx });
     }
 
     if (env.ASSETS) {

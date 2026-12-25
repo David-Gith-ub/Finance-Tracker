@@ -15,14 +15,25 @@ export async function onRequestGet(context) {
   const results = await Promise.all(
     symbols.map(async (symbol) => {
       try {
-        const endpoint = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=5d`;
-        const resp = await fetch(endpoint, {
-          headers: { 'User-Agent': 'PulseATH-Cloudflare-Worker/1.0' }
-        });
-        if (!resp.ok) return null;
-        const json = await resp.json();
-        const meta = json?.chart?.result?.[0]?.meta;
-        if (!meta || !meta.regularMarketPrice) return null;
+        const hosts = ['query1.finance.yahoo.com', 'query2.finance.yahoo.com'];
+        let meta = null;
+        for (const host of hosts) {
+          const endpoint = `https://${host}/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=5d`;
+          const resp = await fetch(endpoint, {
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+              'Accept': 'application/json'
+            }
+          });
+          if (resp.ok) {
+            const json = await resp.json();
+            if (json?.chart?.result?.[0]?.meta?.regularMarketPrice) {
+              meta = json.chart.result[0].meta;
+              break;
+            }
+          }
+        }
+        if (!meta) return null;
 
         const price = meta.regularMarketPrice;
         const prevClose = meta.chartPreviousClose || meta.previousClose || price;

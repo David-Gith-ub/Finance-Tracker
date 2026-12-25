@@ -1,4 +1,4 @@
-// PulseATH Main Application Controller
+// PulseATH Main Application Controller (Real Historical Charts + Live Quotes)
 (function () {
   window.PulseData.init();
   window.PulseAlerts.init();
@@ -25,6 +25,8 @@
 
   function updateTimelineReadout() {
     const a = getActiveAsset();
+    const slider = document.getElementById('customTimelineSlider');
+    slider.max = a.maxYears;
     const el = document.getElementById('customTimelineReadout');
     if (state.years < 1) {
       el.textContent = `${Math.max(1, Math.round(state.years * 12))} Mo`;
@@ -44,7 +46,7 @@
       .filter(a => (state.filterType === 'ALL' || a.type === state.filterType) &&
         (!q || a.symbol.toLowerCase().includes(q) || a.name.toLowerCase().includes(q)))
       .forEach(a => {
-        const pctAth = (((a.price - a.ath) / a.ath) * 100).toFixed(1);
+        const pctAth = a.ath ? (((a.price - a.ath) / a.ath) * 100).toFixed(1) : '0.0';
         const isSel = a.symbol === state.activeSymbol;
         const row = document.createElement('div');
         row.className = `wl-row ${isSel ? 'selected' : ''}`;
@@ -55,7 +57,7 @@
               <div class="wl-name">${a.name}</div>
             </div>
             <div class="wl-right mono">
-              <div><strong>$${a.price.toLocaleString()}</strong></div>
+              <div><strong>$${a.price.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></div>
               <div class="${a.change >= 0 ? 'up' : 'down'}">${a.change >= 0 ? '+' : ''}${a.change}% <span class="muted">(${pctAth}%)</span></div>
             </div>
           </div>
@@ -64,32 +66,21 @@
             <div class="${a.change >= 0 ? 'up' : 'down'}">${a.change >= 0 ? '+' : ''}${a.change}%</div>
           </div>
         `;
-        row.onclick = () => {
-          state.activeSymbol = a.symbol;
-          const slider = document.getElementById('customTimelineSlider');
-          slider.max = a.maxYears;
-          if (state.years > a.maxYears) {
-            state.years = a.maxYears;
-            slider.value = state.years;
-          }
-          updateTimelineReadout();
-          window.PulseAlerts.renderBuilderFields(state.activeSymbol);
-          renderAll();
-        };
+        row.onclick = () => selectAsset(a.symbol);
         container.appendChild(row);
       });
   }
 
   function renderMain() {
     const a = getActiveAsset();
-    const pctAth = (((a.price - a.ath) / a.ath) * 100).toFixed(1);
-    const recov = (((a.ath - a.price) / a.price) * 100).toFixed(1);
+    const pctAth = a.ath ? (((a.price - a.ath) / a.ath) * 100).toFixed(1) : '0.0';
+    const recov = (a.price && a.ath > a.price) ? (((a.ath - a.price) / a.price) * 100).toFixed(1) : '0.0';
 
     document.getElementById('dataModeBadge').textContent = window.PulseData.liveMode;
     document.getElementById('mainSymbol').textContent = a.symbol;
     document.getElementById('mainName').textContent = a.name;
     document.getElementById('mainType').textContent = a.type;
-    document.getElementById('mainPrice').textContent = '$' + a.price.toLocaleString();
+    document.getElementById('mainPrice').textContent = '$' + a.price.toLocaleString(undefined, { maximumFractionDigits: 2 });
 
     const chgEl = document.getElementById('mainChange');
     chgEl.textContent = `${a.change >= 0 ? '+' : ''}${a.change}%`;
@@ -97,7 +88,7 @@
     document.getElementById('mainAthDist').textContent = `${pctAth}% ATH`;
 
     // Full Stats Panel
-    document.getElementById('statAth').textContent = '$' + a.ath.toLocaleString();
+    document.getElementById('statAth').textContent = '$' + a.ath.toLocaleString(undefined, { maximumFractionDigits: 2 });
     document.getElementById('statPctAth').textContent = `${pctAth}%`;
     document.getElementById('statTimeAth').textContent = a.timeAth;
     document.getElementById('statRecov').textContent = `+${recov}%`;
@@ -110,22 +101,28 @@
 
     // Compact Squeezed Stats Rail
     document.getElementById('cStatAth').textContent = '$' + (a.ath > 9999 ? Math.round(a.ath / 1000) + 'k' : Math.round(a.ath));
-    document.getElementById('cStatPct').textContent = `${Math.round(pctAth)}%`;
+    document.getElementById('cStatPct').textContent = `${Math.round(Number(pctAth))}%`;
     document.getElementById('cStatTime').textContent = a.timeAth;
-    document.getElementById('cStatRecov').textContent = `+${Math.round(recov)}%`;
+    document.getElementById('cStatRecov').textContent = `+${Math.round(Number(recov))}%`;
     document.getElementById('cKeyLabel').textContent = a.compactKey[0];
     document.getElementById('cKeyVal').textContent = a.compactKey[1];
 
-    // Draw Unified Chart
+    // Draw Real Unified Chart
+    const visibleCandles = window.PulseData.getVisibleSeries(a, state.years);
+    const spyAsset = window.PulseData.assets.find(x => x.symbol === 'SPY');
+    const compareCandles = (state.showCompare && spyAsset) ? window.PulseData.getVisibleSeries(spyAsset, state.years) : null;
+
     window.PulseChart.render(
       document.getElementById('unifiedChartSvg'),
       document.getElementById('chartTooltip'),
       a,
+      visibleCandles,
       {
         years: state.years,
         style: document.getElementById('chartStyle').value,
         isLog: state.isLog,
         showCompare: state.showCompare,
+        compareCandles,
         showAth: document.getElementById('chkAthLine').checked,
         showDrawdown: document.getElementById('chkDrawdownLine').checked,
         showSma50: document.getElementById('chkSma50').checked,
@@ -138,6 +135,34 @@
   function renderAll() {
     renderWatchlist();
     renderMain();
+  }
+
+  async function loadAssetHistory(asset) {
+    // Always load full weekly max history (for real ATH & inception) + daily if <= 1Y
+    await window.PulseData.fetchHistory(asset, 'weekly');
+    if (state.years <= 1) {
+      await window.PulseData.fetchHistory(asset, 'daily');
+    }
+    if (state.showCompare) {
+      const spy = window.PulseData.assets.find(x => x.symbol === 'SPY');
+      if (spy) await window.PulseData.fetchHistory(spy, state.years <= 1 ? 'daily' : 'weekly');
+    }
+    updateTimelineReadout();
+    window.PulseAlerts.evaluateRules(window.PulseData.assets);
+    renderAll();
+  }
+
+  async function selectAsset(symbol) {
+    state.activeSymbol = symbol;
+    const a = getActiveAsset();
+    if (state.years > a.maxYears) {
+      state.years = a.maxYears;
+      document.getElementById('customTimelineSlider').value = state.years;
+    }
+    updateTimelineReadout();
+    window.PulseAlerts.renderBuilderFields(state.activeSymbol);
+    renderAll();
+    await loadAssetHistory(a);
   }
 
   // Wire Theme Toggle
@@ -201,7 +226,7 @@
 
   // Timeline Segment Buttons (Bottom Right)
   document.querySelectorAll('.tf-btn').forEach(btn => {
-    btn.onclick = () => {
+    btn.onclick = async () => {
       const a = getActiveAsset();
       const val = btn.dataset.years === 'ALL' ? a.maxYears : parseFloat(btn.dataset.years);
       state.years = Math.min(a.maxYears, val);
@@ -209,16 +234,16 @@
       document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       updateTimelineReadout();
-      renderMain();
+      await loadAssetHistory(a);
     };
   });
 
   // Custom Timeline Slider
-  document.getElementById('customTimelineSlider').oninput = (e) => {
+  document.getElementById('customTimelineSlider').oninput = async (e) => {
     state.years = parseInt(e.target.value, 10);
     document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
     updateTimelineReadout();
-    renderMain();
+    await loadAssetHistory(getActiveAsset());
   };
 
   // Chart Overlays & Controls
@@ -230,18 +255,19 @@
     e.currentTarget.classList.toggle('active', state.isLog);
     renderMain();
   };
-  document.getElementById('toggleCompare').onclick = (e) => {
+  document.getElementById('toggleCompare').onclick = async (e) => {
     state.showCompare = !state.showCompare;
     e.currentTarget.classList.toggle('active', state.showCompare);
-    renderMain();
+    if (state.showCompare) await loadAssetHistory(getActiveAsset());
+    else renderMain();
   };
   document.getElementById('searchInput').oninput = renderWatchlist;
 
-  // Add Asset Modal
+  // Add Asset Modal (automatically fetches real history for any valid ticker!)
   const modal = document.getElementById('addAssetModal');
   document.getElementById('openAddModalBtn').onclick = () => modal.classList.remove('hidden');
   document.getElementById('closeAddModalBtn').onclick = () => modal.classList.add('hidden');
-  document.getElementById('saveNewAssetBtn').onclick = () => {
+  document.getElementById('saveNewAssetBtn').onclick = async () => {
     const added = window.PulseData.addAsset({
       symbol: document.getElementById('newSymbol').value,
       name: document.getElementById('newName').value,
@@ -250,37 +276,30 @@
       ath: parseFloat(document.getElementById('newAth').value)
     });
     if (added) {
-      state.activeSymbol = added.symbol;
       modal.classList.add('hidden');
       document.getElementById('newSymbol').value = '';
       document.getElementById('newName').value = '';
       document.getElementById('newPrice').value = '';
       document.getElementById('newAth').value = '';
-      window.PulseAlerts.showToast(`Added ${added.symbol} to watchlist`);
-      renderAll();
+      window.PulseAlerts.showToast(`Added ${added.symbol} — fetching real market data...`);
+      await selectAsset(added.symbol);
     }
   };
 
-  // Initial Render + Live Refresh Loop
+  // Initial Load: Fetch real quotes for watchlist + real full history for active asset
   applyTheme();
   updateTimelineReadout();
   window.PulseAlerts.renderBuilderFields(state.activeSymbol);
   window.PulseAlerts.renderList();
   renderAll();
 
-  // Try fetching real live prices immediately and every 20s; simulate ticks every 3.5s when offline
-  window.PulseData.fetchLivePrices().then(() => {
-    window.PulseAlerts.evaluateRules(window.PulseData.assets);
-    renderAll();
-  });
+  window.PulseData.fetchLiveQuotes().then(() => renderWatchlist());
+  loadAssetHistory(getActiveAsset());
 
+  // Refresh live quotes every 25s
   setInterval(async () => {
-    if (window.PulseData.liveMode === 'LIVE API') {
-      await window.PulseData.fetchLivePrices();
-    } else {
-      window.PulseData.simulateTick();
-    }
+    await window.PulseData.fetchLiveQuotes();
     window.PulseAlerts.evaluateRules(window.PulseData.assets);
     renderAll();
-  }, 4000);
+  }, 25000);
 })();

@@ -61,7 +61,7 @@ body {
   container-name: workspace;
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  min-height: 100vh;
   max-width: 1600px;
   margin: 0 auto;
   background: var(--surface);
@@ -161,13 +161,14 @@ button { font-family: inherit; cursor: pointer; }
   font-weight: 700;
 }
 
-/* 3-Panel Horizontal Workspace (Never Stacks) */
+/* 3-Panel Horizontal Workspace (Never Stacks; Page Scrolls Vertically) */
 .workspace {
   display: flex;
   flex-direction: row;
   flex: 1;
-  min-height: 0;
-  overflow: hidden;
+  min-height: 680px;
+  overflow-x: hidden;
+  overflow-y: visible;
 }
 
 .panel-left {
@@ -290,7 +291,7 @@ button { font-family: inherit; cursor: pointer; }
 .chart-stage {
   position: relative;
   flex: 1;
-  min-height: 280px;
+  min-height: 440px;
   padding: 8px 10px;
   display: flex;
 }

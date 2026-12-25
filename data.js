@@ -1,145 +1,143 @@
-// PulseATH Market Data Store + Live Fetcher (Cloudflare Pages Function + Crypto API + Offline Sim Fallback)
+// PulseATH Real Market Data Engine (Cloudflare /api/history + /api/quote + Binance Klines + Offline Fallback)
 const STORAGE_ASSETS_KEY = 'pulseath_custom_assets_v1';
 
 const DEFAULT_ASSETS = [
   {
     symbol: 'NVDA', yahooSymbol: 'NVDA', name: 'NVIDIA Corp.', type: 'Stock',
-    price: 134.20, change: 2.45, ath: 152.89, timeAth: '41d', rvol: 1.84,
-    inceptionYear: 1999, maxYears: 26, compactKey: ['EPS', 'ATH ✓'],
-    specificTitle: 'Fundamental ATHs',
-    fundamentals: { eps: 2.94, epsAth: true, pe: 45.6, peAth: 98.4, pePct: 62, revenueB: 113.3 },
+    price: 134.20, change: 0, ath: 152.89, athTimestamp: null, timeAth: '—', rvol: 1.0,
+    inceptionYear: 1999, maxYears: 27, compactKey: ['EPS', 'Track'],
+    specificTitle: 'Fundamental & Range Stats',
     specific: [
-      ['EPS (TTM)', '$2.94 (AT ATH ✓)', 'up'],
-      ['Trailing P/E', '45.6x (ATH 98.4x)', ''],
-      ['Revenue (TTM)', '$113.3B (AT ATH ✓)', 'up'],
-      ['5Y P/E Percentile', '62nd pct', 'warn']
-    ],
-    seedSeries: [54, 61, 68, 65, 74, 83, 91, 98, 108, 118, 129, 141, 152.89, 146, 138, 142, 135, 137, 134.2]
+      ['EPS (TTM)', '$2.94 (Ref)', 'up'],
+      ['Trailing P/E', '45.6x (Ref)', ''],
+      ['52W High / Low', 'Loading...', ''],
+      ['Data Source', 'Yahoo Finance', 'accent']
+    ]
   },
   {
     symbol: 'AAPL', yahooSymbol: 'AAPL', name: 'Apple Inc.', type: 'Stock',
-    price: 248.10, change: 1.12, ath: 260.10, timeAth: '19d', rvol: 1.18,
-    inceptionYear: 1980, maxYears: 45, compactKey: ['EPS', 'ATH ✓'],
-    specificTitle: 'Fundamental ATHs',
-    fundamentals: { eps: 6.72, epsAth: true, pe: 36.9, peAth: 41.2, pePct: 89, revenueB: 391.0 },
+    price: 248.10, change: 0, ath: 260.10, athTimestamp: null, timeAth: '—', rvol: 1.0,
+    inceptionYear: 1980, maxYears: 46, compactKey: ['EPS', 'Track'],
+    specificTitle: 'Fundamental & Range Stats',
     specific: [
-      ['EPS (TTM)', '$6.72 (AT ATH ✓)', 'up'],
-      ['Trailing P/E', '36.9x (ATH 41.2x)', ''],
-      ['Revenue (TTM)', '$391.0B (-1.1%)', ''],
-      ['5Y P/E Percentile', '89th pct', 'warn']
-    ],
-    seedSeries: [162, 171, 178, 185, 181, 194, 206, 214, 226, 234, 249, 260.10, 254, 246, 251, 244, 247, 249, 248.1]
+      ['EPS (TTM)', '$6.72 (Ref)', 'up'],
+      ['Trailing P/E', '36.9x (Ref)', ''],
+      ['52W High / Low', 'Loading...', ''],
+      ['Data Source', 'Yahoo Finance', 'accent']
+    ]
   },
   {
     symbol: 'MSFT', yahooSymbol: 'MSFT', name: 'Microsoft Corp.', type: 'Stock',
-    price: 438.50, change: 0.78, ath: 468.35, timeAth: '84d', rvol: 0.96,
-    inceptionYear: 1986, maxYears: 40, compactKey: ['Rev', 'ATH ✓'],
-    specificTitle: 'Fundamental ATHs',
-    fundamentals: { eps: 12.11, epsAth: true, pe: 36.2, peAth: 42.5, pePct: 74, revenueB: 254.2 },
+    price: 438.50, change: 0, ath: 468.35, athTimestamp: null, timeAth: '—', rvol: 1.0,
+    inceptionYear: 1986, maxYears: 40, compactKey: ['EPS', 'Track'],
+    specificTitle: 'Fundamental & Range Stats',
     specific: [
-      ['EPS (TTM)', '$12.11 (AT ATH ✓)', 'up'],
-      ['Trailing P/E', '36.2x (ATH 42.5x)', ''],
-      ['Revenue (TTM)', '$254.2B (AT ATH ✓)', 'up'],
-      ['5Y P/E Percentile', '74th pct', 'warn']
-    ],
-    seedSeries: [312, 326, 338, 352, 368, 381, 402, 419, 434, 452, 468.35, 455, 442, 449, 435, 429, 434, 436, 438.5]
+      ['EPS (TTM)', '$12.11 (Ref)', 'up'],
+      ['Trailing P/E', '36.2x (Ref)', ''],
+      ['52W High / Low', 'Loading...', ''],
+      ['Data Source', 'Yahoo Finance', 'accent']
+    ]
   },
   {
     symbol: 'SPY', yahooSymbol: 'SPY', name: 'SPDR S&P 500 ETF', type: 'ETF',
-    price: 604.10, change: 0.62, ath: 609.07, timeAth: '6d', rvol: 1.05,
-    inceptionYear: 1993, maxYears: 33, compactKey: ['AUM', 'ATH ✓'],
-    specificTitle: 'ETF & Valuation Stats',
-    fundamentals: { eps: 24.8, epsAth: true, pe: 24.4, peAth: 29.1, pePct: 88, revenueB: 632.4 },
+    price: 604.10, change: 0, ath: 609.07, athTimestamp: null, timeAth: '—', rvol: 1.0,
+    inceptionYear: 1993, maxYears: 33, compactKey: ['ETF', 'S&P500'],
+    specificTitle: 'ETF & Range Stats',
     specific: [
       ['Expense Ratio', '0.09%', ''],
-      ['AUM', '$632.4B (AT ATH ✓)', 'up'],
-      ['Dividend Yield', '1.21%', ''],
-      ['Forward P/E', '22.4x (88th pct)', 'warn']
-    ],
-    seedSeries: [410, 425, 442, 438, 460, 488, 512, 540, 558, 575, 594, 609.07, 601, 595, 598, 602, 599, 603, 604.1]
+      ['52W High / Low', 'Loading...', ''],
+      ['Dividend Yield', '1.21% (Ref)', ''],
+      ['Data Source', 'Yahoo Finance', 'accent']
+    ]
   },
   {
     symbol: 'QQQ', yahooSymbol: 'QQQ', name: 'Invesco QQQ Trust', type: 'ETF',
-    price: 521.40, change: 1.05, ath: 539.15, timeAth: '14d', rvol: 1.24,
-    inceptionYear: 1999, maxYears: 27, compactKey: ['AUM', 'ATH ✓'],
-    specificTitle: 'ETF & Valuation Stats',
-    fundamentals: { eps: 16.2, epsAth: true, pe: 32.1, peAth: 39.4, pePct: 81, revenueB: 318.0 },
+    price: 521.40, change: 0, ath: 539.15, athTimestamp: null, timeAth: '—', rvol: 1.0,
+    inceptionYear: 1999, maxYears: 27, compactKey: ['ETF', 'NDX100'],
+    specificTitle: 'ETF & Range Stats',
     specific: [
       ['Expense Ratio', '0.20%', ''],
-      ['AUM', '$318.0B (AT ATH ✓)', 'up'],
-      ['Dividend Yield', '0.58%', ''],
-      ['Forward P/E', '27.8x (81st pct)', 'warn']
-    ],
-    seedSeries: [345, 362, 378, 392, 412, 436, 455, 474, 492, 512, 528, 539.15, 531, 518, 524, 515, 519, 520, 521.4]
+      ['52W High / Low', 'Loading...', ''],
+      ['Dividend Yield', '0.58% (Ref)', ''],
+      ['Data Source', 'Yahoo Finance', 'accent']
+    ]
   },
   {
-    symbol: 'XAU', yahooSymbol: 'GC=F', name: 'Gold Spot (USD/oz)', type: 'Commodity',
-    price: 2684.50, change: -0.38, ath: 2790.10, timeAth: '34d', rvol: 1.22,
-    inceptionYear: 1975, maxYears: 51, compactKey: ['Spread', '+1.0%'],
-    specificTitle: 'Commodity Futures & Spread',
-    fundamentals: { eps: 0, epsAth: false, pe: 0, peAth: 0, pePct: 50, revenueB: 0 },
+    symbol: 'XAU', yahooSymbol: 'GC=F', name: 'Gold Futures (USD/oz)', type: 'Commodity',
+    price: 2684.50, change: 0, ath: 2790.10, athTimestamp: null, timeAth: '—', rvol: 1.0,
+    inceptionYear: 2000, maxYears: 26, compactKey: ['Cmdty', 'Gold'],
+    specificTitle: 'Commodity Range Stats',
     specific: [
-      ['3M Futures', '$2,712.00', ''],
-      ['Contango Spread', '+1.02%', 'accent'],
-      ['52W Range', '$1,984 - $2,790', ''],
-      ['30d Volatility', '15.4% Ann.', '']
-    ],
-    seedSeries: [1850, 1920, 1980, 2040, 2110, 2190, 2320, 2410, 2530, 2640, 2720, 2790.1, 2730, 2650, 2695, 2620, 2665, 2678, 2684.5]
+      ['Contract', 'COMEX Gold (GC=F)', ''],
+      ['52W High / Low', 'Loading...', ''],
+      ['Data Source', 'Yahoo Finance', 'accent']
+    ]
   },
   {
     symbol: 'WTI', yahooSymbol: 'CL=F', name: 'Crude Oil WTI', type: 'Commodity',
-    price: 70.45, change: -0.94, ath: 147.27, timeAth: '18y', rvol: 1.35,
-    inceptionYear: 1983, maxYears: 43, compactKey: ['Spread', '-0.4%'],
-    specificTitle: 'Commodity Futures & Spread',
-    fundamentals: { eps: 0, epsAth: false, pe: 0, peAth: 0, pePct: 35, revenueB: 0 },
+    price: 70.45, change: 0, ath: 147.27, athTimestamp: null, timeAth: '—', rvol: 1.0,
+    inceptionYear: 2000, maxYears: 26, compactKey: ['Cmdty', 'Oil'],
+    specificTitle: 'Commodity Range Stats',
     specific: [
-      ['Front Month', '$70.45', ''],
-      ['Backwardation', '-0.42%', 'up'],
-      ['52W Range', '$65.27 - $87.67', ''],
-      ['30d Volatility', '31.2% Ann.', 'warn']
-    ],
-    seedSeries: [82, 86, 91, 95, 112, 124, 147.27, 118, 94, 88, 84, 79, 82, 76, 73, 69, 71, 70.9, 70.45]
+      ['Contract', 'NYMEX WTI (CL=F)', ''],
+      ['52W High / Low', 'Loading...', ''],
+      ['Data Source', 'Yahoo Finance', 'accent']
+    ]
   },
   {
     symbol: 'BTC', yahooSymbol: 'BTC-USD', binanceSymbol: 'BTCUSDT', name: 'Bitcoin (USD)', type: 'Crypto',
-    price: 101420, change: 3.18, ath: 108200, timeAth: '12d', rvol: 2.15,
-    inceptionYear: 2010, maxYears: 16, compactKey: ['Fund', '+0.01%'],
-    specificTitle: 'Crypto On-Chain & Perps',
-    fundamentals: { eps: 0, epsAth: false, pe: 0, peAth: 0, pePct: 78, revenueB: 0 },
+    price: 101420, change: 0, ath: 108200, athTimestamp: null, timeAth: '—', rvol: 1.0,
+    inceptionYear: 2014, maxYears: 12, compactKey: ['Crypto', 'BTC'],
+    specificTitle: 'Crypto Range Stats',
     specific: [
-      ['Circulating Supply', '19.8M / 21M (94.3%)', ''],
-      ['8h Funding Rate', '+0.014%', 'up'],
-      ['BTC Dominance', '57.8%', 'accent'],
-      ['24h Volume', '$54.2B', '']
-    ],
-    seedSeries: [29000, 34000, 38000, 44000, 52000, 59000, 64000, 72000, 82000, 91000, 99000, 108200, 103000, 97500, 99800, 96200, 99100, 100400, 101420]
+      ['Supply Cap', '21,000,000 BTC', ''],
+      ['52W High / Low', 'Loading...', ''],
+      ['Data Source', 'Yahoo / Binance', 'accent']
+    ]
   },
   {
     symbol: 'ETH', yahooSymbol: 'ETH-USD', binanceSymbol: 'ETHUSDT', name: 'Ethereum (USD)', type: 'Crypto',
-    price: 3480, change: 1.92, ath: 4878, timeAth: '4y', rvol: 1.62,
-    inceptionYear: 2015, maxYears: 11, compactKey: ['Fund', '+0.01%'],
-    specificTitle: 'Crypto On-Chain & Perps',
-    fundamentals: { eps: 0, epsAth: false, pe: 0, peAth: 0, pePct: 60, revenueB: 0 },
+    price: 3480, change: 0, ath: 4878, athTimestamp: null, timeAth: '—', rvol: 1.0,
+    inceptionYear: 2017, maxYears: 9, compactKey: ['Crypto', 'ETH'],
+    specificTitle: 'Crypto Range Stats',
     specific: [
-      ['Staked ETH', '34.2M ETH (28.4%)', 'up'],
-      ['8h Funding Rate', '+0.011%', 'up'],
-      ['ETH/BTC Ratio', '0.0343', ''],
-      ['24h Volume', '$22.8B', '']
-    ],
-    seedSeries: [1650, 1890, 2240, 2680, 3120, 3840, 4420, 4878, 4120, 3650, 3380, 3710, 3920, 3540, 3290, 3410, 3360, 3450, 3480]
+      ['Pair', 'ETH-USD', ''],
+      ['52W High / Low', 'Loading...', ''],
+      ['Data Source', 'Yahoo / Binance', 'accent']
+    ]
   }
 ];
 
+function formatDurationSince(unixSeconds) {
+  if (!unixSeconds) return '—';
+  const diffDays = Math.max(0, Math.floor((Date.now() / 1000 - unixSeconds) / 86400));
+  if (diffDays === 0) return 'Today';
+  if (diffDays < 60) return `${diffDays}d`;
+  if (diffDays < 365) return `${Math.round(diffDays / 30.4)}mo`;
+  const yrs = Math.floor(diffDays / 365.25);
+  const remMo = Math.round((diffDays % 365.25) / 30.4);
+  return remMo > 0 ? `${yrs}y ${remMo}m` : `${yrs}y`;
+}
+
+function formatDateLabel(unixSeconds, spanYears) {
+  const d = new Date(unixSeconds * 1000);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  if (spanYears <= 0.35) return `${months[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  if (spanYears <= 2) return `${months[d.getUTCMonth()]} '${String(d.getUTCFullYear()).slice(-2)}`;
+  return `${d.getUTCFullYear()}`;
+}
+
 window.PulseData = {
   assets: [],
-  liveMode: 'SIM',
+  historyCache: {}, // key: `${symbol}_daily` or `${symbol}_weekly` -> { candles, interval, fetchedAt }
+  liveMode: 'LOADING',
 
   init() {
     let saved = [];
     try {
       saved = JSON.parse(localStorage.getItem(STORAGE_ASSETS_KEY) || '[]');
     } catch (_) {}
-    const merged = DEFAULT_ASSETS.map(a => ({ ...a, seedSeries: [...a.seedSeries] }));
+    const merged = DEFAULT_ASSETS.map(a => ({ ...a, specific: a.specific.map(r => [...r]) }));
     saved.forEach(custom => {
       if (!merged.some(m => m.symbol === custom.symbol)) merged.push(custom);
     });
@@ -148,35 +146,30 @@ window.PulseData = {
 
   addAsset({ symbol, name, type, price, ath }) {
     const cleanSym = symbol.trim().toUpperCase();
-    if (!cleanSym || isNaN(price) || price <= 0) return null;
-    const validAth = (!isNaN(ath) && ath >= price) ? ath : price;
-    const base = [];
-    for (let i = 0; i < 19; i++) {
-      if (i === 11) base.push(validAth);
-      else if (i === 18) base.push(price);
-      else base.push(Number((price * (0.68 + (i / 18) * 0.35 + Math.sin(i) * 0.04)).toFixed(2)));
-    }
+    if (!cleanSym) return null;
+    const p = (!isNaN(price) && price > 0) ? price : 100;
+    const validAth = (!isNaN(ath) && ath >= p) ? ath : p;
     const asset = {
       symbol: cleanSym,
       yahooSymbol: type === 'Crypto' ? `${cleanSym}-USD` : cleanSym,
       binanceSymbol: type === 'Crypto' ? `${cleanSym}USDT` : null,
       name: name.trim() || cleanSym,
       type,
-      price,
-      change: 0.45,
+      price: p,
+      change: 0,
       ath: validAth,
-      timeAth: validAth === price ? '0d' : '30d',
-      rvol: 1.12,
+      athTimestamp: null,
+      timeAth: '—',
+      rvol: 1.0,
       inceptionYear: 2015,
       maxYears: 11,
-      compactKey: ['ATH', validAth === price ? 'NEW ✓' : 'TRACK'],
-      specificTitle: `${type} Metrics`,
-      fundamentals: { eps: 0, epsAth: false, pe: 0, peAth: 0, pePct: 50, revenueB: 0 },
+      compactKey: [type.slice(0, 4), cleanSym],
+      specificTitle: `${type} Range Stats`,
       specific: [
         ['Asset Class', type, ''],
-        ['Status', 'Custom Watchlist', 'accent']
-      ],
-      seedSeries: base
+        ['52W High / Low', 'Loading...', ''],
+        ['Data Source', 'Yahoo Finance', 'accent']
+      ]
     };
     this.assets.unshift(asset);
     const customOnly = this.assets.filter(a => !DEFAULT_ASSETS.some(d => d.symbol === a.symbol));
@@ -184,39 +177,227 @@ window.PulseData = {
     return asset;
   },
 
-  // Generate OHLC candles scaled to the user's custom timeline (1M up to asset inception)
-  getCandlesForYears(asset, years) {
-    const factor = Math.min(1, Math.max(0.12, years / asset.maxYears));
-    const base = asset.seedSeries;
-    const closes = base.map((v, idx) => {
-      if (idx === base.length - 1) return asset.price;
-      if (v === asset.ath) return asset.ath;
-      const progress = idx / (base.length - 1);
-      const scale = 1 - factor * 0.52 * (1 - progress);
-      return Number((v * scale).toFixed(asset.price > 1000 ? 0 : 2));
-    });
+  // Fetch real historical OHLCV from Cloudflare Worker (/api/history) or Binance fallback for Crypto
+  async fetchHistory(asset, mode = 'weekly') {
+    const cacheKey = `${asset.symbol}_${mode}`;
+    const existing = this.historyCache[cacheKey];
+    if (existing && (Date.now() - existing.fetchedAt) < 180000) {
+      return existing;
+    }
 
-    const nowYear = new Date().getFullYear();
-    const startYear = nowYear - years;
+    const range = mode === 'daily' ? '2y' : 'max';
+    const interval = mode === 'daily' ? '1d' : '1wk';
 
-    return closes.map((close, i) => {
-      const open = i > 0 ? closes[i - 1] : Number((close * 0.975).toFixed(2));
-      const bodyHigh = Math.max(open, close);
-      const bodyLow = Math.min(open, close);
-      const wickPct = 0.015 + ((i * 7) % 5) * 0.004;
-      const high = close === asset.ath ? asset.ath : Number((bodyHigh * (1 + wickPct)).toFixed(2));
-      const low = Number((bodyLow * (1 - wickPct)).toFixed(2));
-      const yr = startYear + (i / (closes.length - 1)) * years;
-      const label = years < 1 ? `P${i + 1}` : `${Math.floor(yr)}`;
-      return { open, high, low, close, label };
-    });
+    // 1. Try Cloudflare Worker /api/history
+    if (location.protocol.startsWith('http')) {
+      try {
+        const res = await fetch(`/api/history?symbol=${encodeURIComponent(asset.yahooSymbol)}&range=${range}&interval=${interval}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && Array.isArray(data.candles) && data.candles.length > 5) {
+            this.applyHistoryMeta(asset, data, mode);
+            const entry = { candles: data.candles, interval, fetchedAt: Date.now(), source: 'LIVE YAHOO' };
+            this.historyCache[cacheKey] = entry;
+            this.liveMode = 'LIVE YAHOO';
+            return entry;
+          }
+        }
+      } catch (_) {}
+    }
+
+    // 2. Fallback for Crypto via public Binance Klines API (works even locally!)
+    if (asset.binanceSymbol) {
+      try {
+        const bInt = mode === 'daily' ? '1d' : '1w';
+        const res = await fetch(`https://api.binance.com/api/v3/klines?symbol=${asset.binanceSymbol}&interval=${bInt}&limit=1000`);
+        if (res.ok) {
+          const rows = await res.json();
+          if (Array.isArray(rows) && rows.length > 5) {
+            const candles = rows.map(r => ({
+              t: Math.floor(r[0] / 1000),
+              open: parseFloat(r[1]),
+              high: parseFloat(r[2]),
+              low: parseFloat(r[3]),
+              close: parseFloat(r[4]),
+              volume: parseFloat(r[5])
+            }));
+            let ath = 0, athTimestamp = null;
+            candles.forEach(c => {
+              if (c.high > ath) { ath = c.high; athTimestamp = c.t; }
+            });
+            const last = candles[candles.length - 1];
+            const prev = candles[candles.length - 2] || last;
+            this.applyHistoryMeta(asset, {
+              price: last.close,
+              changePct: ((last.close - prev.close) / prev.close) * 100,
+              ath,
+              athTimestamp,
+              firstTradeDate: candles[0].t,
+              candles
+            }, mode);
+            const entry = { candles, interval, fetchedAt: Date.now(), source: 'LIVE BINANCE' };
+            this.historyCache[cacheKey] = entry;
+            this.liveMode = 'LIVE BINANCE';
+            return entry;
+          }
+        }
+      } catch (_) {}
+    }
+
+    return existing || null;
   },
 
-  // Attempt live market data refresh (Cloudflare Pages Function /api/quote + Binance public API)
-  async fetchLivePrices() {
-    let anyLive = false;
+  applyHistoryMeta(asset, data, mode) {
+    if (data.price) asset.price = Number(data.price.toFixed(data.price > 1000 ? 2 : 2));
+    if (typeof data.changePct === 'number') asset.change = Number(data.changePct.toFixed(2));
+    if (data.name && asset.name === asset.symbol) asset.name = data.name;
 
-    // 1. Try Cloudflare Pages Function for all assets when hosted on HTTP(S)
+    // Only overwrite true all-time high & inception from full 'max' weekly history
+    if (mode === 'weekly' && data.ath) {
+      asset.ath = Number(data.ath.toFixed(data.ath > 1000 ? 2 : 2));
+      asset.athTimestamp = data.athTimestamp;
+      asset.timeAth = formatDurationSince(data.athTimestamp);
+      if (data.firstTradeDate) {
+        const startYr = new Date(data.firstTradeDate * 1000).getUTCFullYear();
+        const curYr = new Date().getUTCFullYear();
+        asset.inceptionYear = startYr;
+        asset.maxYears = Math.max(1, curYr - startYr + 1);
+      }
+    } else if (data.ath && data.ath > asset.ath) {
+      asset.ath = Number(data.ath.toFixed(2));
+      asset.athTimestamp = data.athTimestamp;
+      asset.timeAth = formatDurationSince(data.athTimestamp);
+    }
+
+    // Compute real RVOL from last candle vs 20-period average volume
+    if (Array.isArray(data.candles) && data.candles.length > 20) {
+      const recent = data.candles.slice(-21, -1).map(c => c.volume).filter(v => v > 0);
+      const lastVol = data.candles[data.candles.length - 1].volume;
+      if (recent.length && lastVol > 0) {
+        const avgVol = recent.reduce((a, b) => a + b, 0) / recent.length;
+        asset.rvol = Number((lastVol / avgVol).toFixed(2));
+      }
+    }
+
+    // Update 52W High / Low row if present
+    if (data.fiftyTwoWeekHigh && data.fiftyTwoWeekLow) {
+      const rangeStr = `$${Number(data.fiftyTwoWeekLow).toLocaleString(undefined, { maximumFractionDigits: 2 })} – $${Number(data.fiftyTwoWeekHigh).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+      const row = asset.specific.find(r => r[0] === '52W High / Low');
+      if (row) row[1] = rangeStr;
+    }
+  },
+
+  // Get real candles sliced to requested years (with accurate OHLC downsampling if > 130 bars)
+  getVisibleSeries(asset, years) {
+    const mode = years <= 1 ? 'daily' : 'weekly';
+    const entry = this.historyCache[`${asset.symbol}_${mode}`] || this.historyCache[`${asset.symbol}_weekly`] || this.historyCache[`${asset.symbol}_daily`];
+
+    if (!entry || !entry.candles.length) {
+      return null;
+    }
+
+    const full = entry.candles;
+    const lastT = full[full.length - 1].t;
+    const cutoffT = lastT - years * 365.25 * 86400;
+
+    // Pre-compute real SMA50, SMA200, and Wilder's RSI(14) on FULL un-sliced history so indicators are 100% accurate at left edge!
+    const isDaily = entry.interval === '1d';
+    const p50 = isDaily ? 50 : 10;   // 50 trading days ≈ 10 weeks
+    const p200 = isDaily ? 200 : 40; // 200 trading days ≈ 40 weeks
+
+    const closes = full.map(c => c.close);
+    const sma50Full = this.calcSMA(closes, p50);
+    const sma200Full = this.calcSMA(closes, p200);
+    const rsiFull = this.calcWilderRSI(closes, 14);
+
+    // Slice to requested timeframe
+    let startIdx = full.findIndex(c => c.t >= cutoffT);
+    if (startIdx < 0) startIdx = 0;
+
+    let sliced = [];
+    for (let i = startIdx; i < full.length; i++) {
+      sliced.push({
+        ...full[i],
+        sma50: sma50Full[i],
+        sma200: sma200Full[i],
+        rsi: rsiFull[i]
+      });
+    }
+    if (sliced.length < 2) sliced = full.slice(-10).map((c, idx) => ({
+      ...c,
+      sma50: sma50Full[full.length - 10 + idx],
+      sma200: sma200Full[full.length - 10 + idx],
+      rsi: rsiFull[full.length - 10 + idx]
+    }));
+
+    // Downsample accurately by merging OHLC buckets if > 130 candles so SVG stays crisp & fast
+    const maxBars = 130;
+    if (sliced.length > maxBars) {
+      const bucketSize = Math.ceil(sliced.length / maxBars);
+      const merged = [];
+      for (let i = 0; i < sliced.length; i += bucketSize) {
+        const chunk = sliced.slice(i, i + bucketSize);
+        const last = chunk[chunk.length - 1];
+        merged.push({
+          t: last.t,
+          open: chunk[0].open,
+          high: Math.max(...chunk.map(x => x.high)),
+          low: Math.min(...chunk.map(x => x.low)),
+          close: last.close,
+          volume: chunk.reduce((s, x) => s + (x.volume || 0), 0),
+          sma50: last.sma50,
+          sma200: last.sma200,
+          rsi: last.rsi
+        });
+      }
+      sliced = merged;
+    }
+
+    return sliced.map(c => ({
+      ...c,
+      label: formatDateLabel(c.t, years),
+      fullDate: new Date(c.t * 1000).toISOString().slice(0, 10)
+    }));
+  },
+
+  calcSMA(values, period) {
+    const out = new Array(values.length).fill(null);
+    let sum = 0;
+    for (let i = 0; i < values.length; i++) {
+      sum += values[i];
+      if (i >= period) sum -= values[i - period];
+      if (i >= period - 1) out[i] = sum / period;
+    }
+    return out;
+  },
+
+  calcWilderRSI(closes, period = 14) {
+    const out = new Array(closes.length).fill(null);
+    if (closes.length <= period) return out;
+    let avgGain = 0, avgLoss = 0;
+    for (let i = 1; i <= period; i++) {
+      const diff = closes[i] - closes[i - 1];
+      if (diff > 0) avgGain += diff;
+      else avgLoss -= diff;
+    }
+    avgGain /= period;
+    avgLoss /= period;
+    out[period] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+
+    for (let i = period + 1; i < closes.length; i++) {
+      const diff = closes[i] - closes[i - 1];
+      const gain = diff > 0 ? diff : 0;
+      const loss = diff < 0 ? -diff : 0;
+      avgGain = (avgGain * (period - 1) + gain) / period;
+      avgLoss = (avgLoss * (period - 1) + loss) / period;
+      out[i] = avgLoss === 0 ? 100 : 100 - 100 / (1 + avgGain / avgLoss);
+    }
+    return out;
+  },
+
+  // Batch quote refresh for watchlist live prices
+  async fetchLiveQuotes() {
+    let anyLive = false;
     if (location.protocol.startsWith('http')) {
       try {
         const syms = this.assets.map(a => a.yahooSymbol).join(',');
@@ -227,11 +408,11 @@ window.PulseData = {
             data.quotes.forEach(q => {
               const target = this.assets.find(a => a.yahooSymbol === q.symbol);
               if (target && q.price) {
-                target.price = Number(q.price);
+                target.price = Number(q.price.toFixed(2));
                 if (typeof q.changePct === 'number') target.change = Number(q.changePct.toFixed(2));
                 if (target.price > target.ath) {
                   target.ath = target.price;
-                  target.timeAth = '0d';
+                  target.timeAth = 'Today';
                 }
                 anyLive = true;
               }
@@ -241,41 +422,7 @@ window.PulseData = {
       } catch (_) {}
     }
 
-    // 2. Direct public Binance ticker for Crypto (works even from localhost/static)
-    try {
-      const cryptoAssets = this.assets.filter(a => a.binanceSymbol);
-      for (const a of cryptoAssets) {
-        const r = await fetch(`https://api.binance.com/api/v3/ticker/24hr?symbol=${a.binanceSymbol}`);
-        if (r.ok) {
-          const j = await r.json();
-          if (j && j.lastPrice) {
-            a.price = Number(parseFloat(j.lastPrice).toFixed(2));
-            a.change = Number(parseFloat(j.priceChangePercent).toFixed(2));
-            if (a.price > a.ath) {
-              a.ath = a.price;
-              a.timeAth = '0d';
-            }
-            anyLive = true;
-          }
-        }
-      }
-    } catch (_) {}
-
-    this.liveMode = anyLive ? 'LIVE API' : 'LIVE SIM';
+    if (anyLive) this.liveMode = 'LIVE YAHOO';
     return anyLive;
-  },
-
-  // Gentle simulated tick for offline / non-market hours responsiveness
-  simulateTick() {
-    this.assets.forEach(a => {
-      const delta = (Math.random() - 0.485) * 0.0025;
-      const next = a.price * (1 + delta);
-      a.price = Number(next.toFixed(a.price > 1000 ? 0 : 2));
-      a.change = Number((a.change + delta * 100).toFixed(2));
-      if (a.price > a.ath) {
-        a.ath = a.price;
-        a.timeAth = '0d';
-      }
-    });
   }
 };
