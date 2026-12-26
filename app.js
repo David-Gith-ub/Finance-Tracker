@@ -1,16 +1,21 @@
-// PulseATH Main Application Controller (Real Historical Charts + Live Quotes)
+// PulseATH Main Application Controller — Hero Interactive Chart (Zoom + Pan) + Lower Watchlist & Alerts
 (function () {
   window.PulseData.init();
   window.PulseAlerts.init();
+
+  const SEC_DAY = 86400;
+  const SEC_YEAR = 365.25 * SEC_DAY;
 
   const state = {
     activeSymbol: 'NVDA',
     filterType: 'ALL',
     years: 3,
+    viewStartT: null,
+    viewEndT: null,
     isLog: false,
     showCompare: false,
-    phonePreview: false,
-    theme: localStorage.getItem('pulseath_theme') || 'dark'
+    theme: localStorage.getItem('pulseath_theme') || 'dark',
+    dailyFetchPending: {}
   };
 
   function applyTheme() {
@@ -23,18 +28,153 @@
     return window.PulseData.assets.find(a => a.symbol === state.activeSymbol) || window.PulseData.assets[0];
   }
 
+  function formatShortDate(unixSec) {
+    const d = new Date(unixSec * 1000);
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return `${months[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
+  }
+
+  function setViewportFromYears(years) {
+    const a = getActiveAsset();
+    const bounds = window.PulseData.getFullTimeBounds(a);
+    state.years = years;
+    if (!bounds) {
+      state.viewStartT = null;
+      state.viewEndT = null;
+      return;
+    }
+    state.viewEndT = bounds.maxT;
+    state.viewStartT = Math.max(bounds.minT, bounds.maxT - years * SEC_YEAR);
+  }
+
   function updateTimelineReadout() {
     const a = getActiveAsset();
     const slider = document.getElementById('customTimelineSlider');
-    slider.max = a.maxYears;
-    const el = document.getElementById('customTimelineReadout');
-    if (state.years < 1) {
-      el.textContent = `${Math.max(1, Math.round(state.years * 12))} Mo`;
-    } else if (state.years >= a.maxYears) {
-      el.textContent = `ALL (${a.maxYears}y)`;
+    slider.max = Math.max(2, a.maxYears);
+
+    const readoutEl = document.getElementById('customTimelineReadout');
+    const rangeBadge = document.getElementById('visibleRangeBadge');
+
+    if (state.viewStartT && state.viewEndT) {
+      const spanSec = state.viewEndT - state.viewStartT;
+      const spanDays = Math.max(1, Math.round(spanSec / SEC_DAY));
+      const spanYears = spanSec / SEC_YEAR;
+      rangeBadge.textContent = `${formatShortDate(state.viewStartT)} – ${formatShortDate(state.viewEndT)}`;
+
+      if (spanDays < 60) {
+        readoutEl.textContent = `${spanDays} Days`;
+        slider.value = 1;
+      } else if (spanYears < 1) {
+        readoutEl.textContent = `${Math.round(spanDays / 30.4)} Mo`;
+        slider.value = 1;
+      } else if (spanYears >= a.maxYears - 0.3) {
+        readoutEl.textContent = `ALL (${a.maxYears}y)`;
+        slider.value = a.maxYears;
+      } else {
+        readoutEl.textContent = `${spanYears.toFixed(spanYears < 3 ? 1 : 0)} Yrs`;
+        slider.value = Math.min(a.maxYears, Math.max(1, Math.round(spanYears)));
+      }
     } else {
-      el.textContent = `${state.years} ${state.years === 1 ? 'Year' : 'Years'}`;
+      rangeBadge.textContent = 'Loading range...';
+      readoutEl.textContent = state.years < 1 ? `${Math.round(state.years * 12)} Mo` : `${state.years} Yrs`;
     }
+  }
+
+  function clearActiveTfButtons() {
+    document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
+  }
+
+  function ensureDailyIfZoomedIn(asset) {
+    if (!state.viewStartT || !state.viewEndT) return;
+    const spanYears = (state.viewEndT - state.viewStartT) / SEC_YEAR;
+    const hasDaily = !!window.PulseData.historyCache[`${asset.symbol}_daily`];
+    if (spanYears <= 1.6 && !hasDaily && !state.dailyFetchPending[asset.symbol]) {
+      state.dailyFetchPending[asset.symbol] = true;
+      window.PulseData.fetchHistory(asset, 'daily').then(() => {
+        state.dailyFetchPending[asset.symbol] = false;
+        renderMain();
+      });
+    }
+  }
+
+  // Seamless Zoom (anchored around cursor fraction 0..1)
+  function handleZoom(factor, anchorFrac = 0.5) {
+    const a = getActiveAsset();
+    const bounds = window.PulseData.getFullTimeBounds(a);
+    if (!bounds) return;
+    if (!state.viewStartT || !state.viewEndT) setViewportFromYears(state.years);
+
+    const curSpan = state.viewEndT - state.viewStartT;
+    const maxSpan = Math.max(14 * SEC_DAY, bounds.maxT - bounds.minT);
+    const minSpan = 14 * SEC_DAY; // Zoom down to ~2 weeks of daily candles
+
+    const nextSpan = Math.min(maxSpan, Math.max(minSpan, curSpan * factor));
+    const anchorT = state.viewStartT + anchorFrac * curSpan;
+
+    let newStart = anchorT - anchorFrac * nextSpan;
+    let newEnd = newStart + nextSpan;
+
+    if (newEnd > bounds.maxT) {
+      newEnd = bounds.maxT;
+      newStart = Math.max(bounds.minT, newEnd - nextSpan);
+    }
+    if (newStart < bounds.minT) {
+      newStart = bounds.minT;
+      newEnd = Math.min(bounds.maxT, newStart + nextSpan);
+    }
+
+    state.viewStartT = newStart;
+    state.viewEndT = newEnd;
+    state.years = (newEnd - newStart) / SEC_YEAR;
+    clearActiveTfButtons();
+    updateTimelineReadout();
+    ensureDailyIfZoomedIn(a);
+    renderMain();
+  }
+
+  // Seamless Pan Left / Right (fracDelta > 0 drags right -> moves backward in time)
+  function handlePan(fracDelta) {
+    const a = getActiveAsset();
+    const bounds = window.PulseData.getFullTimeBounds(a);
+    if (!bounds) return;
+    if (!state.viewStartT || !state.viewEndT) setViewportFromYears(state.years);
+
+    const curSpan = state.viewEndT - state.viewStartT;
+    const shiftSec = -fracDelta * curSpan;
+
+    let newStart = state.viewStartT + shiftSec;
+    let newEnd = state.viewEndT + shiftSec;
+
+    if (newStart < bounds.minT) {
+      newStart = bounds.minT;
+      newEnd = Math.min(bounds.maxT, newStart + curSpan);
+    }
+    if (newEnd > bounds.maxT) {
+      newEnd = bounds.maxT;
+      newStart = Math.max(bounds.minT, newEnd - curSpan);
+    }
+
+    state.viewStartT = newStart;
+    state.viewEndT = newEnd;
+    clearActiveTfButtons();
+    updateTimelineReadout();
+    renderMain();
+  }
+
+  function renderQuickStrip() {
+    const strip = document.getElementById('quickTickerStrip');
+    strip.innerHTML = '';
+    window.PulseData.assets.forEach(a => {
+      const btn = document.createElement('button');
+      btn.className = `quick-chip ${a.symbol === state.activeSymbol ? 'active' : ''}`;
+      btn.innerHTML = `
+        <strong class="mono">${a.symbol}</strong>
+        <span class="mono">$${a.price.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+        <span class="mono ${a.change >= 0 ? 'up' : 'down'}">${a.change >= 0 ? '+' : ''}${a.change}%</span>
+      `;
+      btn.onclick = () => selectAsset(a.symbol);
+      strip.appendChild(btn);
+    });
   }
 
   function renderWatchlist() {
@@ -51,22 +191,19 @@
         const row = document.createElement('div');
         row.className = `wl-row ${isSel ? 'selected' : ''}`;
         row.innerHTML = `
-          <div class="wl-full full-only-flex">
-            <div>
-              <div><span class="wl-sym mono">${a.symbol}</span><span class="wl-type">${a.type}</span></div>
-              <div class="wl-name">${a.name}</div>
-            </div>
-            <div class="wl-right mono">
-              <div><strong>$${a.price.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></div>
-              <div class="${a.change >= 0 ? 'up' : 'down'}">${a.change >= 0 ? '+' : ''}${a.change}% <span class="muted">(${pctAth}%)</span></div>
-            </div>
+          <div>
+            <div><span class="wl-sym mono">${a.symbol}</span><span class="wl-type">${a.type}</span></div>
+            <div class="wl-name">${a.name}</div>
           </div>
-          <div class="wl-compact compact-only mono">
-            <div><strong>${a.symbol}</strong></div>
-            <div class="${a.change >= 0 ? 'up' : 'down'}">${a.change >= 0 ? '+' : ''}${a.change}%</div>
+          <div class="wl-right mono">
+            <div><strong>$${a.price.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></div>
+            <div class="${a.change >= 0 ? 'up' : 'down'}">${a.change >= 0 ? '+' : ''}${a.change}% <span class="muted">(${pctAth}% ATH)</span></div>
           </div>
         `;
-        row.onclick = () => selectAsset(a.symbol);
+        row.onclick = () => {
+          selectAsset(a.symbol);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
         container.appendChild(row);
       });
   }
@@ -87,7 +224,7 @@
     chgEl.className = `price-change ${a.change >= 0 ? 'up' : 'down'}`;
     document.getElementById('mainAthDist').textContent = `${pctAth}% ATH`;
 
-    // Full Stats Panel
+    // Lower Right Stats Panel
     document.getElementById('statAth').textContent = '$' + a.ath.toLocaleString(undefined, { maximumFractionDigits: 2 });
     document.getElementById('statPctAth').textContent = `${pctAth}%`;
     document.getElementById('statTimeAth').textContent = a.timeAth;
@@ -99,26 +236,29 @@
       `<div class="stat-row"><span>${k}</span><strong class="mono ${cls}">${v}</strong></div>`
     ).join('');
 
-    // Compact Squeezed Stats Rail
-    document.getElementById('cStatAth').textContent = '$' + (a.ath > 9999 ? Math.round(a.ath / 1000) + 'k' : Math.round(a.ath));
-    document.getElementById('cStatPct').textContent = `${Math.round(Number(pctAth))}%`;
-    document.getElementById('cStatTime').textContent = a.timeAth;
-    document.getElementById('cStatRecov').textContent = `+${Math.round(Number(recov))}%`;
-    document.getElementById('cKeyLabel').textContent = a.compactKey[0];
-    document.getElementById('cKeyVal').textContent = a.compactKey[1];
+    // Draw Real Interactive Chart for [viewStartT, viewEndT]
+    const svg = document.getElementById('unifiedChartSvg');
+    const bounds = window.PulseData.getFullTimeBounds(a);
+    if (bounds && (!state.viewStartT || !state.viewEndT)) {
+      setViewportFromYears(state.years);
+      updateTimelineReadout();
+    }
 
-    // Draw Real Unified Chart
-    const visibleCandles = window.PulseData.getVisibleSeries(a, state.years);
+    const visibleCandles = (state.viewStartT && state.viewEndT)
+      ? window.PulseData.getVisibleWindow(a, state.viewStartT, state.viewEndT)
+      : null;
+
     const spyAsset = window.PulseData.assets.find(x => x.symbol === 'SPY');
-    const compareCandles = (state.showCompare && spyAsset) ? window.PulseData.getVisibleSeries(spyAsset, state.years) : null;
+    const compareCandles = (state.showCompare && spyAsset && state.viewStartT && state.viewEndT)
+      ? window.PulseData.getVisibleWindow(spyAsset, state.viewStartT, state.viewEndT)
+      : null;
 
     window.PulseChart.render(
-      document.getElementById('unifiedChartSvg'),
+      svg,
       document.getElementById('chartTooltip'),
       a,
       visibleCandles,
       {
-        years: state.years,
         style: document.getElementById('chartStyle').value,
         isLog: state.isLog,
         showCompare: state.showCompare,
@@ -133,19 +273,25 @@
   }
 
   function renderAll() {
+    renderQuickStrip();
     renderWatchlist();
     renderMain();
   }
 
-  async function loadAssetHistory(asset) {
-    // Always load full weekly max history (for real ATH & inception) + daily if <= 1Y
+  async function loadAssetHistory(asset, resetViewport = false) {
     await window.PulseData.fetchHistory(asset, 'weekly');
-    if (state.years <= 1) {
+    if (state.years <= 1.6) {
       await window.PulseData.fetchHistory(asset, 'daily');
     }
     if (state.showCompare) {
       const spy = window.PulseData.assets.find(x => x.symbol === 'SPY');
-      if (spy) await window.PulseData.fetchHistory(spy, state.years <= 1 ? 'daily' : 'weekly');
+      if (spy) {
+        await window.PulseData.fetchHistory(spy, 'weekly');
+        if (state.years <= 1.6) await window.PulseData.fetchHistory(spy, 'daily');
+      }
+    }
+    if (resetViewport || !state.viewStartT || !state.viewEndT) {
+      setViewportFromYears(Math.min(asset.maxYears, state.years));
     }
     updateTimelineReadout();
     window.PulseAlerts.evaluateRules(window.PulseData.assets);
@@ -154,29 +300,36 @@
 
   async function selectAsset(symbol) {
     state.activeSymbol = symbol;
+    state.viewStartT = null;
+    state.viewEndT = null;
     const a = getActiveAsset();
-    if (state.years > a.maxYears) {
-      state.years = a.maxYears;
-      document.getElementById('customTimelineSlider').value = state.years;
-    }
-    updateTimelineReadout();
+    if (state.years > a.maxYears) state.years = a.maxYears;
     window.PulseAlerts.renderBuilderFields(state.activeSymbol);
     renderAll();
-    await loadAssetHistory(a);
+    await loadAssetHistory(a, true);
   }
 
-  // Wire Theme Toggle
+  // Bind Interactive Zoom & Pan on the Chart SVG
+  window.PulseChart.bindInteractions(document.getElementById('unifiedChartSvg'), {
+    onZoom: handleZoom,
+    onPan: handlePan
+  });
+
+  // Zoom +/-/Reset buttons
+  document.getElementById('zoomInBtn').onclick = () => handleZoom(0.70, 0.5);
+  document.getElementById('zoomOutBtn').onclick = () => handleZoom(1.40, 0.5);
+  document.getElementById('resetZoomBtn').onclick = () => {
+    setViewportFromYears(3);
+    document.querySelectorAll('.tf-btn').forEach(b => b.classList.toggle('active', b.dataset.years === '3'));
+    updateTimelineReadout();
+    renderMain();
+  };
+
+  // Theme Toggle
   document.getElementById('themeToggleBtn').onclick = () => {
     state.theme = state.theme === 'dark' ? 'light' : 'dark';
     applyTheme();
     renderMain();
-  };
-
-  // Wire Phone Squeeze Preview Toggle
-  document.getElementById('phoneModeBtn').onclick = (e) => {
-    state.phonePreview = !state.phonePreview;
-    document.getElementById('appFrame').classList.toggle('phone-preview', state.phonePreview);
-    e.currentTarget.classList.toggle('active', state.phonePreview);
   };
 
   // Asset Class Filter Tabs
@@ -189,24 +342,23 @@
     };
   });
 
-  // Inspector Tabs (Stats vs Alerts)
-  function switchInspector(panel) {
+  // Inspector Tabs (Stats vs Alerts) + Smooth Scroll on Bell Click
+  function switchInspector(panel, scrollToIt = false) {
     document.getElementById('panelStats').classList.toggle('hidden', panel !== 'stats');
     document.getElementById('panelAlerts').classList.toggle('hidden', panel !== 'alerts');
     document.querySelectorAll('.insp-tab').forEach(b => {
       b.classList.toggle('active', b.dataset.panel === panel);
     });
     if (panel === 'alerts') window.PulseAlerts.renderBuilderFields(state.activeSymbol);
+    if (scrollToIt) {
+      document.getElementById('inspectorSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   }
   document.querySelectorAll('.insp-tab').forEach(btn => {
     btn.onclick = () => switchInspector(btn.dataset.panel);
   });
   document.getElementById('quickAlertBtn').onclick = () => switchInspector('alerts');
-  document.getElementById('alertsBellBtn').onclick = () => switchInspector('alerts');
-  document.getElementById('compactAlertBtn').onclick = () => {
-    if (state.phonePreview) document.getElementById('phoneModeBtn').click();
-    switchInspector('alerts');
-  };
+  document.getElementById('alertsBellBtn').onclick = () => switchInspector('alerts', true);
 
   // Categorized Alert Tabs & Actions
   document.querySelectorAll('.acat-btn').forEach(btn => {
@@ -230,20 +382,23 @@
       const a = getActiveAsset();
       const val = btn.dataset.years === 'ALL' ? a.maxYears : parseFloat(btn.dataset.years);
       state.years = Math.min(a.maxYears, val);
-      document.getElementById('customTimelineSlider').value = Math.max(1, Math.round(state.years));
-      document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
+      clearActiveTfButtons();
       btn.classList.add('active');
+      setViewportFromYears(state.years);
       updateTimelineReadout();
-      await loadAssetHistory(a);
+      await loadAssetHistory(a, true);
     };
   });
 
   // Custom Timeline Slider
   document.getElementById('customTimelineSlider').oninput = async (e) => {
+    const a = getActiveAsset();
     state.years = parseInt(e.target.value, 10);
-    document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
+    clearActiveTfButtons();
+    setViewportFromYears(state.years);
     updateTimelineReadout();
-    await loadAssetHistory(getActiveAsset());
+    ensureDailyIfZoomedIn(a);
+    renderMain();
   };
 
   // Chart Overlays & Controls
@@ -258,12 +413,14 @@
   document.getElementById('toggleCompare').onclick = async (e) => {
     state.showCompare = !state.showCompare;
     e.currentTarget.classList.toggle('active', state.showCompare);
-    if (state.showCompare) await loadAssetHistory(getActiveAsset());
+    if (state.showCompare) await loadAssetHistory(getActiveAsset(), false);
     else renderMain();
   };
-  document.getElementById('searchInput').oninput = renderWatchlist;
+  document.getElementById('searchInput').oninput = () => {
+    renderWatchlist();
+  };
 
-  // Add Asset Modal (automatically fetches real history for any valid ticker!)
+  // Add Asset Modal
   const modal = document.getElementById('addAssetModal');
   document.getElementById('openAddModalBtn').onclick = () => modal.classList.remove('hidden');
   document.getElementById('closeAddModalBtn').onclick = () => modal.classList.add('hidden');
@@ -286,17 +443,19 @@
     }
   };
 
-  // Initial Load: Fetch real quotes for watchlist + real full history for active asset
+  // Initial Load
   applyTheme();
-  updateTimelineReadout();
   window.PulseAlerts.renderBuilderFields(state.activeSymbol);
   window.PulseAlerts.renderList();
   renderAll();
 
-  window.PulseData.fetchLiveQuotes().then(() => renderWatchlist());
-  loadAssetHistory(getActiveAsset());
+  window.PulseData.fetchLiveQuotes().then(() => {
+    renderQuickStrip();
+    renderWatchlist();
+  });
+  loadAssetHistory(getActiveAsset(), true);
 
-  // Refresh live quotes every 25s
+  // Refresh live quotes every 25s without resetting the user's current zoom/pan window
   setInterval(async () => {
     await window.PulseData.fetchLiveQuotes();
     window.PulseAlerts.evaluateRules(window.PulseData.assets);

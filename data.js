@@ -287,35 +287,59 @@ window.PulseData = {
     }
   },
 
-  // Get real candles sliced to requested years (with accurate OHLC downsampling if > 130 bars)
-  getVisibleSeries(asset, years) {
-    const mode = years <= 1 ? 'daily' : 'weekly';
-    const entry = this.historyCache[`${asset.symbol}_${mode}`] || this.historyCache[`${asset.symbol}_weekly`] || this.historyCache[`${asset.symbol}_daily`];
+  // Return full available timestamp bounds [minT, maxT] for an asset
+  getFullTimeBounds(asset) {
+    const wk = this.historyCache[`${asset.symbol}_weekly`];
+    const dy = this.historyCache[`${asset.symbol}_daily`];
+    const primary = wk || dy;
+    if (!primary || !primary.candles.length) return null;
+    const minT = primary.candles[0].t;
+    const maxT = Math.max(
+      primary.candles[primary.candles.length - 1].t,
+      dy && dy.candles.length ? dy.candles[dy.candles.length - 1].t : 0
+    );
+    return { minT, maxT };
+  },
 
-    if (!entry || !entry.candles.length) {
-      return null;
+  // Get real candles for an arbitrary [startT, endT] zoom/pan window
+  getVisibleWindow(asset, startT, endT) {
+    const spanYears = Math.max(0.02, (endT - startT) / (365.25 * 86400));
+    const dy = this.historyCache[`${asset.symbol}_daily`];
+    const wk = this.historyCache[`${asset.symbol}_weekly`];
+
+    // Prefer daily candles when zoomed into <= 1.6 years AND daily history covers startT
+    let entry = wk || dy;
+    if (spanYears <= 1.6 && dy && dy.candles.length > 5 && dy.candles[0].t <= startT + 7 * 86400) {
+      entry = dy;
     }
 
-    const full = entry.candles;
-    const lastT = full[full.length - 1].t;
-    const cutoffT = lastT - years * 365.25 * 86400;
+    if (!entry || !entry.candles.length) return null;
 
-    // Pre-compute real SMA50, SMA200, and Wilder's RSI(14) on FULL un-sliced history so indicators are 100% accurate at left edge!
+    const full = entry.candles;
     const isDaily = entry.interval === '1d';
-    const p50 = isDaily ? 50 : 10;   // 50 trading days ≈ 10 weeks
-    const p200 = isDaily ? 200 : 40; // 200 trading days ≈ 40 weeks
+    const p50 = isDaily ? 50 : 10;
+    const p200 = isDaily ? 200 : 40;
 
     const closes = full.map(c => c.close);
     const sma50Full = this.calcSMA(closes, p50);
     const sma200Full = this.calcSMA(closes, p200);
     const rsiFull = this.calcWilderRSI(closes, 14);
 
-    // Slice to requested timeframe
-    let startIdx = full.findIndex(c => c.t >= cutoffT);
+    let startIdx = full.findIndex(c => c.t >= startT);
     if (startIdx < 0) startIdx = 0;
+    let endIdx = full.length - 1;
+    for (let i = full.length - 1; i >= startIdx; i--) {
+      if (full[i].t <= endT + (isDaily ? 86400 : 7 * 86400)) {
+        endIdx = i;
+        break;
+      }
+    }
+    if (endIdx - startIdx < 4) {
+      startIdx = Math.max(0, endIdx - 10);
+    }
 
     let sliced = [];
-    for (let i = startIdx; i < full.length; i++) {
+    for (let i = startIdx; i <= endIdx; i++) {
       sliced.push({
         ...full[i],
         sma50: sma50Full[i],
@@ -323,15 +347,9 @@ window.PulseData = {
         rsi: rsiFull[i]
       });
     }
-    if (sliced.length < 2) sliced = full.slice(-10).map((c, idx) => ({
-      ...c,
-      sma50: sma50Full[full.length - 10 + idx],
-      sma200: sma200Full[full.length - 10 + idx],
-      rsi: rsiFull[full.length - 10 + idx]
-    }));
 
-    // Downsample accurately by merging OHLC buckets if > 130 candles so SVG stays crisp & fast
-    const maxBars = 130;
+    // Accurately merge OHLC buckets if > 150 bars so SVG stays crisp & fast
+    const maxBars = 150;
     if (sliced.length > maxBars) {
       const bucketSize = Math.ceil(sliced.length / maxBars);
       const merged = [];
@@ -355,7 +373,7 @@ window.PulseData = {
 
     return sliced.map(c => ({
       ...c,
-      label: formatDateLabel(c.t, years),
+      label: formatDateLabel(c.t, spanYears),
       fullDate: new Date(c.t * 1000).toISOString().slice(0, 10)
     }));
   },
