@@ -119,10 +119,17 @@ window.PulseChart = {
       }
     });
 
-    // 3. Touch Pan (1 finger) & Pinch Zoom (2 fingers)
+    // 3. Touch Pan (1 finger with strict directional axis lock so vertical page scrolling NEVER accidentally pans the chart) & Pinch Zoom (2 fingers)
     svg.addEventListener('touchstart', (e) => {
       if (e.touches.length === 1) {
-        this._dragState = { startClientX: e.touches[0].clientX, lastClientX: e.touches[0].clientX, moved: false };
+        const t = e.touches[0];
+        this._dragState = {
+          startClientX: t.clientX,
+          startClientY: t.clientY,
+          lastClientX: t.clientX,
+          moved: false,
+          axisLock: null // 'h' = horizontal chart pan, 'v' = vertical page scroll
+        };
         this._pinchDist = null;
       } else if (e.touches.length === 2) {
         this._dragState = null;
@@ -132,12 +139,32 @@ window.PulseChart = {
 
     svg.addEventListener('touchmove', (e) => {
       if (e.touches.length === 1 && this._dragState && this._callbacks?.onPan) {
-        const dx = e.touches[0].clientX - this._dragState.lastClientX;
-        if (Math.abs(dx) > 1) {
+        const t = e.touches[0];
+        const totalDx = Math.abs(t.clientX - this._dragState.startClientX);
+        const totalDy = Math.abs(t.clientY - this._dragState.startClientY);
+
+        // Decide gesture intent only after 14px deadzone; strongly favor vertical page scroll unless clearly horizontal
+        if (!this._dragState.axisLock) {
+          if (totalDx < 14 && totalDy < 14) return;
+          if (totalDx > totalDy * 1.75) {
+            this._dragState.axisLock = 'h';
+            this._dragState.lastClientX = t.clientX;
+          } else {
+            this._dragState.axisLock = 'v';
+            return;
+          }
+        }
+
+        if (this._dragState.axisLock === 'v') return; // Let browser scroll the page smoothly
+
+        e.preventDefault();
+        const dx = t.clientX - this._dragState.lastClientX;
+        if (Math.abs(dx) > 0.5) {
           const { leftPad, rightAxisX } = this._lastDims;
           const plotW = Math.max(1, rightAxisX - leftPad);
           this._callbacks.onPan(dx / plotW);
-          this._dragState.lastClientX = e.touches[0].clientX;
+          this._dragState.lastClientX = t.clientX;
+          this._dragState.moved = true;
         }
       } else if (e.touches.length === 2 && this._pinchDist && this._callbacks?.onZoom) {
         e.preventDefault();
