@@ -334,9 +334,9 @@ window.PulseChart = {
     // Subtle right axis divider
     out += `<line x1="${rightAxisX}" y1="0" x2="${rightAxisX}" y2="${H - xAxisH}" stroke="var(--border)" stroke-width="0.8" opacity="0.6"/>`;
 
-    // 4. Significant ATH Dotted Orange Lines (ONLY on significant ATHs with deep drawdowns — NOT following the entire chart)
+    // 4. Significant ATH Dotted Orange Lines (all deep-drawdown ATHs get a dotted line; ONLY the highest ATH in the visible area gets the price label)
     if (options.showAth && sigRegimes.length) {
-      let lastLblRight = -999;
+      const highestSig = sigRegimes.reduce((a, b) => (b.peakHigh > a.peakHigh ? b : a), sigRegimes[0]);
       sigRegimes.forEach(r => {
         const x1 = getX(r.peakIdx);
         const x2 = getX(r.endIdx);
@@ -344,14 +344,13 @@ window.PulseChart = {
         out += `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="var(--warn)" stroke-dasharray="4 3" stroke-width="1.35" opacity="0.88"/>`;
         out += `<circle cx="${x1}" cy="${y}" r="3.2" fill="var(--warn)" stroke="var(--bg)" stroke-width="1.1"/>`;
 
-        const peakStr = `ATH $${r.peakHigh.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
-        const badgeW = peakStr.length * 6.8 + 10;
-        const lblX = Math.max(4, Math.min(rightAxisX - badgeW - 4, x1 - badgeW / 2));
-        if (lblX > lastLblRight + 6) {
+        if (r === highestSig) {
+          const peakStr = `ATH $${r.peakHigh.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+          const badgeW = peakStr.length * 6.8 + 10;
+          const lblX = Math.max(4, Math.min(rightAxisX - badgeW - 4, x1 - badgeW / 2));
           const lblY = Math.max(2, y - 20);
           out += `<rect x="${lblX}" y="${lblY}" width="${badgeW}" height="17" rx="3" fill="var(--surface-2)" opacity="0.92"/>`;
           out += `<text x="${lblX + 5}" y="${lblY + 12}" fill="var(--warn)" font-size="11" font-weight="600" font-family="system-ui, sans-serif">${peakStr}</text>`;
-          lastLblRight = lblX + badgeW;
         }
       });
     }
@@ -409,28 +408,38 @@ window.PulseChart = {
       out += `<text x="12" y="${priceTop + 14}" fill="var(--compare)" font-size="11" font-family="system-ui, sans-serif" opacity="0.85">Compare: SPY</text>`;
     }
 
-    // 8. Peak-Anchored Red ATH Drawdown Line + Single Marker at the LOWEST Point in the Shown Graph
-    if (options.showDrawdown && deepestRegime && deepestRegime.troughIdx > deepestRegime.peakIdx) {
-      const r = deepestRegime;
-      const ddIndices = [];
-      for (let i = r.peakIdx; i <= r.endIdx; i++) ddIndices.push(i);
-      const peakCeilY = peakYs[r.peakIdx] - 2;
-      const ddPts = ddIndices.map(i => `${getX(i)},${peakYs[i] - 2}`).join(' ');
-      const athCeilPts = ddIndices.slice().reverse().map(i => `${getX(i)},${peakCeilY}`).join(' ');
+    // 8. Show ALL Significant Drawdowns in the Visible Area (peak-anchored red line + lowest-point % DD marker for each)
+    if (options.showDrawdown && sigRegimes.length) {
+      const placedBoxes = [];
+      // Render deepest drawdowns first so their labels win if two are very close
+      const ordered = [...sigRegimes].sort((a, b) => a.maxDdPct - b.maxDdPct);
+      ordered.forEach(r => {
+        if (r.troughIdx <= r.peakIdx) return;
+        const ddIndices = [];
+        for (let i = r.peakIdx; i <= r.endIdx; i++) ddIndices.push(i);
+        const peakCeilY = peakYs[r.peakIdx] - 2;
+        const ddPts = ddIndices.map(i => `${getX(i)},${peakYs[i] - 2}`).join(' ');
+        const athCeilPts = ddIndices.slice().reverse().map(i => `${getX(i)},${peakCeilY}`).join(' ');
 
-      out += `<polygon points="${ddPts} ${athCeilPts}" fill="var(--down)" opacity="0.12"/>`;
-      out += `<polyline points="${ddPts}" fill="none" stroke="var(--down)" stroke-width="1.8" opacity="0.8" stroke-linejoin="round" stroke-linecap="round"/>`;
+        out += `<polygon points="${ddPts} ${athCeilPts}" fill="var(--down)" opacity="0.11"/>`;
+        out += `<polyline points="${ddPts}" fill="none" stroke="var(--down)" stroke-width="1.7" opacity="0.78" stroke-linejoin="round" stroke-linecap="round"/>`;
 
-      // Marker anchored cleanly at the LOWEST trough point in the currently shown window
-      const lowX = getX(r.troughIdx);
-      const lowY = Math.min(priceBottom - 2, mapY(candles[r.troughIdx].low));
-      const ddTxt = `${r.maxDdPct.toFixed(1)}% DD`;
-      const bw = ddTxt.length * 6.8 + 12;
-      const bx = Math.max(6, Math.min(rightAxisX - bw - 4, lowX - bw / 2));
-      const by = Math.min(priceBottom - 20, lowY + 6);
-      out += `<circle cx="${lowX}" cy="${lowY}" r="3.5" fill="var(--down)" stroke="var(--bg)" stroke-width="1.2"/>`;
-      out += `<rect x="${bx}" y="${by}" width="${bw}" height="18" rx="4" fill="var(--down)" opacity="0.92"/>`;
-      out += `<text x="${bx + bw / 2}" y="${by + 13}" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="600" font-family="system-ui, sans-serif">${ddTxt}</text>`;
+        // Anchor each drawdown's % badge at its lowest trough point
+        const lowX = getX(r.troughIdx);
+        const lowY = Math.min(priceBottom - 2, mapY(candles[r.troughIdx].low));
+        const ddTxt = `${r.maxDdPct.toFixed(1)}%`;
+        const bw = ddTxt.length * 6.8 + 10;
+        const bx = Math.max(4, Math.min(rightAxisX - bw - 4, lowX - bw / 2));
+        const by = Math.min(priceBottom - 20, lowY + 6);
+        out += `<circle cx="${lowX}" cy="${lowY}" r="3.2" fill="var(--down)" stroke="var(--bg)" stroke-width="1.1"/>`;
+
+        const overlaps = placedBoxes.some(b => !(bx + bw + 4 < b.x || bx > b.x + b.w + 4 || by + 18 < b.y || by > b.y + 18));
+        if (!overlaps) {
+          out += `<rect x="${bx}" y="${by}" width="${bw}" height="17" rx="4" fill="var(--down)" opacity="0.9"/>`;
+          out += `<text x="${bx + bw / 2}" y="${by + 12}" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="600" font-family="system-ui, sans-serif">${ddTxt}</text>`;
+          placedBoxes.push({ x: bx, y: by, w: bw });
+        }
+      });
     }
 
     // 9. Integrated Bottom Real Wilder's RSI(14) with 1:1 Crisp Mini Y-Axis (transparent solid reference lines)
@@ -465,14 +474,10 @@ window.PulseChart = {
     out += `<g id="crosshairGroup"></g>`;
     svg.innerHTML = out;
 
-    // Crosshair & Real OHLCV Tooltip
-    svg.onmousemove = (e) => {
-      if (this._dragState && this._dragState.moved) {
-        tooltipEl.classList.add('hidden');
-        return;
-      }
+    // Crosshair & Top-Left Candle Readout (renders in blank top-left strip above chart — never covers candles)
+    const showCandleReadout = (clientX) => {
       const rect = svg.getBoundingClientRect();
-      const relX = e.clientX - rect.left;
+      const relX = clientX - rect.left;
       let nearest = 0;
       let bestDist = Infinity;
       for (let i = 0; i < candles.length; i++) {
@@ -486,9 +491,8 @@ window.PulseChart = {
         ch.innerHTML = `<line x1="${cx}" y1="${priceTop}" x2="${cx}" y2="${H - xAxisH}" stroke="var(--muted)" stroke-width="1" opacity="0.45"/>`;
       }
       const ddPct = (((c.close - asset.ath) / asset.ath) * 100).toFixed(1);
-      tooltipEl.classList.remove('hidden');
       tooltipEl.innerHTML = `
-        <span class="mono"><strong>${c.fullDate}</strong></span>
+        <span class="mono" style="color:var(--text)"><strong>${c.fullDate}</strong></span>
         <span class="mono">O:${c.open.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
         <span class="mono">H:${c.high.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
         <span class="mono">L:${c.low.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
@@ -497,10 +501,19 @@ window.PulseChart = {
         <span class="mono accent">RSI:${c.rsi != null ? c.rsi.toFixed(0) : '—'}</span>
       `;
     };
+
+    svg.onmousemove = (e) => {
+      if (this._dragState && this._dragState.moved) return;
+      showCandleReadout(e.clientX);
+    };
+    svg.onclick = (e) => {
+      if (this._dragState && this._dragState.moved) return;
+      showCandleReadout(e.clientX);
+    };
     svg.onmouseleave = () => {
       const ch = svg.querySelector('#crosshairGroup');
       if (ch) ch.innerHTML = '';
-      tooltipEl.classList.add('hidden');
+      tooltipEl.innerHTML = '';
     };
   }
 };

@@ -49,12 +49,14 @@
         </div>
       </div>
 
-      <!-- Period Gain/Loss Banner (MyStocks style) -->
-      <div id="periodGainBanner" class="period-gain mono"></div>
+      <!-- Top-Left Candle Readout (blank when idle, never covers chart) + Period Gain Banner -->
+      <div class="chart-meta-strip">
+        <div id="chartTooltip" class="chart-readout"></div>
+        <div id="periodGainBanner" class="period-gain mono"></div>
+      </div>
 
       <!-- Interactive Zoomable & Pannable Chart Stage (1:1 Native SVG Aspect Ratio) -->
       <div class="chart-stage" id="chartStage">
-        <div id="chartTooltip" class="chart-tooltip hidden"></div>
         <svg id="unifiedChartSvg" class="chart-svg"></svg>
       </div>
 
