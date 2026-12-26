@@ -227,10 +227,27 @@ button { font-family: inherit; cursor: pointer; }
 .ctrl-btn:hover { border-color: var(--primary); }
 .ctrl-btn.active { border-color: var(--primary); color: var(--primary); background: var(--surface-2); }
 
+.chart-under-controls {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.chart-controls-bar {
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
 .indicator-bar {
   padding: 8px 16px;
   background: var(--bg);
-  border-bottom: 1px solid var(--border);
+  border-top: 1px solid var(--border);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -290,7 +307,6 @@ button { font-family: inherit; cursor: pointer; }
 /* Bottom-Right Timeline Controls */
 .timeline-footer {
   padding: 10px 16px;
-  border-top: 1px solid var(--border);
   background: var(--bg);
   display: flex;
   flex-wrap: wrap;
