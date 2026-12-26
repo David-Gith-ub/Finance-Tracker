@@ -1,9 +1,11 @@
-// PulseATH Interactive Chart Engine (Real OHLCV, Wheel/Pinch Zoom, Drag Pan Left/Right, Peak-Anchored ATH Drawdown, Integrated Bottom RSI)
+// PulseATH Native 1:1 Crisp Chart Engine (MyStocks-style clarity, zero text distortion, Volume bars, Zoom/Pan, Peak-Anchored ATH Drawdown, Integrated RSI)
 window.PulseChart = {
   _interactionsBound: false,
   _dragState: null,
   _pinchDist: null,
   _callbacks: null,
+  _lastDims: { W: 800, H: 440, leftPad: 10, rightAxisX: 740 },
+  _resizeObserver: null,
 
   computeHeikinAshi(candles) {
     const ha = [];
@@ -17,9 +19,47 @@ window.PulseChart = {
     return ha;
   },
 
+  // Compute clean "nice" round Y-axis tick steps (e.g. 200, 300, 400, 500)
+  niceTicks(min, max, targetCount = 5) {
+    const span = max - min;
+    if (span <= 0) return [min];
+    const rough = span / targetCount;
+    const pow10 = Math.pow(10, Math.floor(Math.log10(rough)));
+    const frac = rough / pow10;
+    let step;
+    if (frac <= 1.2) step = 1 * pow10;
+    else if (frac <= 2.5) step = 2 * pow10;
+    else if (frac <= 5.5) step = 5 * pow10;
+    else step = 10 * pow10;
+
+    const first = Math.ceil(min / step) * step;
+    const ticks = [];
+    for (let v = first; v <= max + step * 0.001; v += step) {
+      ticks.push(Number(v.toFixed(6)));
+    }
+    return ticks;
+  },
+
+  formatPriceTick(val) {
+    if (val >= 100000) return (val / 1000).toFixed(0) + 'k';
+    if (val >= 10000) return (val / 1000).toFixed(1) + 'k';
+    if (val >= 100) return val.toFixed(0);
+    if (val >= 1) return val.toFixed(1).replace(/\.0$/, '');
+    return val.toFixed(3);
+  },
+
+  getSvgDims(svg) {
+    const rect = svg.getBoundingClientRect();
+    const W = Math.max(300, Math.round(rect.width || 800));
+    const H = Math.max(280, Math.round(rect.height || 440));
+    return { W, H };
+  },
+
   renderLoading(svg, symbol) {
+    const { W, H } = this.getSvgDims(svg);
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.innerHTML = `
-      <text x="480" y="235" text-anchor="middle" fill="var(--muted)" font-size="14" font-family="monospace">
+      <text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="var(--muted)" font-size="13" font-family="system-ui, sans-serif">
         Loading real market history for ${symbol}...
       </text>
     `;
@@ -30,16 +70,22 @@ window.PulseChart = {
     if (this._interactionsBound) return;
     this._interactionsBound = true;
 
-    const leftPad = 18;
-    const rightAxisX = 884;
-    const plotW = rightAxisX - leftPad;
+    // Re-render at 1:1 native pixels whenever the window or container resizes
+    if (typeof ResizeObserver !== 'undefined') {
+      this._resizeObserver = new ResizeObserver(() => {
+        if (this._callbacks && this._callbacks.onResize) this._callbacks.onResize();
+      });
+      this._resizeObserver.observe(svg);
+    }
 
     // 1. Mouse Wheel Zoom (anchored around cursor X position)
     svg.addEventListener('wheel', (e) => {
       if (!this._callbacks || !this._callbacks.onZoom) return;
       e.preventDefault();
       const rect = svg.getBoundingClientRect();
-      const relX = ((e.clientX - rect.left) / rect.width) * 960;
+      const { leftPad, rightAxisX } = this._lastDims;
+      const plotW = Math.max(1, rightAxisX - leftPad);
+      const relX = e.clientX - rect.left;
       const anchorFrac = Math.min(1, Math.max(0, (relX - leftPad) / plotW));
       const factor = e.deltaY < 0 ? 0.80 : 1.25;
       this._callbacks.onZoom(factor, anchorFrac);
@@ -59,10 +105,9 @@ window.PulseChart = {
         this._dragState.moved = true;
       }
       if (dx !== 0) {
-        const rect = svg.getBoundingClientRect();
-        const plotPx = rect.width * (plotW / 960);
-        const fracDelta = dx / Math.max(1, plotPx);
-        this._callbacks.onPan(fracDelta);
+        const { leftPad, rightAxisX } = this._lastDims;
+        const plotW = Math.max(1, rightAxisX - leftPad);
+        this._callbacks.onPan(dx / plotW);
         this._dragState.lastClientX = e.clientX;
       }
     });
@@ -89,9 +134,9 @@ window.PulseChart = {
       if (e.touches.length === 1 && this._dragState && this._callbacks?.onPan) {
         const dx = e.touches[0].clientX - this._dragState.lastClientX;
         if (Math.abs(dx) > 1) {
-          const rect = svg.getBoundingClientRect();
-          const plotPx = rect.width * (plotW / 960);
-          this._callbacks.onPan(dx / Math.max(1, plotPx));
+          const { leftPad, rightAxisX } = this._lastDims;
+          const plotW = Math.max(1, rightAxisX - leftPad);
+          this._callbacks.onPan(dx / plotW);
           this._dragState.lastClientX = e.touches[0].clientX;
         }
       } else if (e.touches.length === 2 && this._pinchDist && this._callbacks?.onZoom) {
@@ -111,28 +156,49 @@ window.PulseChart = {
     });
   },
 
-  render(svg, tooltipEl, asset, rawCandles, options) {
+  render(svg, tooltipEl, periodGainEl, asset, rawCandles, options) {
     if (!rawCandles || rawCandles.length < 2) {
       this.renderLoading(svg, asset.symbol);
+      if (periodGainEl) periodGainEl.textContent = '';
       return;
     }
 
+    // 1:1 Native pixel viewBox — eliminates all vertical/horizontal text squishing!
+    const { W, H } = this.getSvgDims(svg);
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
     const candles = options.style === 'heikin' ? this.computeHeikinAshi(rawCandles) : rawCandles;
-    const W = 960;
-    const H = 480;
-    const leftPad = 18;
-    const rightAxisX = 884;
-    const priceTop = 26;
-    const priceBottom = options.showRsi ? 336 : 444;
-    const rsiTop = 362;
-    const rsiBottom = 452;
+    const leftPad = 8;
+    const axisWidth = W < 440 ? 48 : 58;
+    const rightAxisX = W - axisWidth;
+    const priceTop = 24;
+    const xAxisH = 22;
+    const rsiHeight = options.showRsi ? Math.min(92, Math.max(66, Math.round(H * 0.21))) : 0;
+    const rsiGap = options.showRsi ? 12 : 0;
+    const priceBottom = H - xAxisH - rsiHeight - rsiGap;
+    const rsiTop = priceBottom + rsiGap;
+    const rsiBottom = H - xAxisH;
+
+    this._lastDims = { W, H, leftPad, rightAxisX };
+
+    // Period Gain/Loss header (just like My Stocks Portfolio!)
+    if (periodGainEl) {
+      const firstClose = candles[0].close;
+      const lastClose = candles[candles.length - 1].close;
+      const diff = lastClose - firstClose;
+      const pct = firstClose ? (diff / firstClose) * 100 : 0;
+      const sign = diff >= 0 ? '+' : '';
+      periodGainEl.textContent = `${sign}${diff.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${sign}${pct.toFixed(2)}%)`;
+      periodGainEl.className = `period-gain mono ${diff >= 0 ? 'up' : 'down'}`;
+    }
 
     const allHighs = candles.map(c => c.high);
     const allLows = candles.map(c => c.low);
     const visibleMax = Math.max(...allHighs);
     const visibleMin = Math.min(...allLows);
-    const minVal = visibleMin * 0.96;
-    const maxVal = visibleMax * 1.04;
+    const padSpan = (visibleMax - visibleMin) * 0.06 || visibleMax * 0.05;
+    const minVal = Math.max(0.0001, visibleMin - padSpan);
+    const maxVal = visibleMax + padSpan;
 
     const mapY = (v) => {
       if (options.isLog) {
@@ -143,14 +209,14 @@ window.PulseChart = {
       return priceBottom - ((v - minVal) / (maxVal - minVal)) * (priceBottom - priceTop);
     };
 
-    const stepX = (rightAxisX - leftPad * 2) / Math.max(1, candles.length - 1);
-    const getX = i => leftPad + i * stepX;
-    const candleW = Math.max(2.5, Math.min(14, stepX * 0.66));
+    const plotW = rightAxisX - leftPad - 6;
+    const stepX = plotW / Math.max(1, candles.length - 1);
+    const getX = i => leftPad + 3 + i * stepX;
+    const candleW = Math.max(1.4, Math.min(11, stepX * 0.68));
+    const wickW = stepX < 3 ? 0.9 : 1.2;
 
-    // Exact upper-wick peak Y for every real candle
-    const peakYs = candles.map(c => Math.max(priceTop + 4, mapY(c.high)));
+    const peakYs = candles.map(c => Math.max(priceTop + 2, mapY(c.high)));
 
-    // Running visible ATH across consecutive candles
     const runningAthY = [];
     let bestPeakY = Infinity;
     let athIdx = 0;
@@ -164,45 +230,54 @@ window.PulseChart = {
 
     let out = '';
 
-    // Horizontal Gridlines + Right Price Y-Axis
-    for (let g = 0; g <= 5; g++) {
-      const y = priceTop + (g / 5) * (priceBottom - priceTop);
-      let val;
-      if (options.isLog) {
-        const lMin = Math.log(Math.max(0.0001, minVal));
-        const lMax = Math.log(Math.max(0.0002, maxVal));
-        val = Math.exp(lMax - (g / 5) * (lMax - lMin));
-      } else {
-        val = maxVal - (g / 5) * (maxVal - minVal);
-      }
-      const txt = val >= 10000 ? (val / 1000).toFixed(1) + 'k' : val.toFixed(val < 10 ? 2 : 0);
-      out += `<line x1="10" y1="${y}" x2="${rightAxisX}" y2="${y}" stroke="var(--border)" stroke-width="0.7" opacity="0.55"/>`;
-      out += `<text x="${rightAxisX + 8}" y="${y + 4}" fill="var(--muted)" font-size="11" font-family="monospace">${txt}</text>`;
+    // 1. Clean Round Price Gridlines & Right Y-Axis
+    const yTicks = this.niceTicks(minVal, maxVal, H < 360 ? 4 : 5);
+    yTicks.forEach(val => {
+      const y = mapY(val);
+      if (y < priceTop - 4 || y > priceBottom + 2) return;
+      out += `<line x1="0" y1="${y}" x2="${rightAxisX}" y2="${y}" stroke="var(--border)" stroke-width="0.7" opacity="0.45"/>`;
+      out += `<text x="${rightAxisX + 6}" y="${y + 4}" fill="var(--muted)" font-size="12" font-family="system-ui, -apple-system, sans-serif">${this.formatPriceTick(val)}</text>`;
+    });
+
+    // 2. Subtle Volume Histogram at bottom of price pane (MyStocks style)
+    if (options.showVolume !== false) {
+      const maxVol = Math.max(...candles.map(c => c.volume || 0), 1);
+      const volMaxH = (priceBottom - priceTop) * 0.24;
+      const volW = Math.max(1, Math.min(candleW, stepX * 0.72));
+      candles.forEach((c, i) => {
+        if (!c.volume) return;
+        const vh = (c.volume / maxVol) * volMaxH;
+        const x = getX(i);
+        out += `<rect x="${x - volW / 2}" y="${priceBottom - vh}" width="${volW}" height="${vh}" fill="var(--muted)" opacity="0.22"/>`;
+      });
     }
 
-    // X-Axis Time Labels
-    const labelCount = 8;
-    const labelStep = Math.max(1, Math.floor((candles.length - 1) / labelCount));
+    // 3. Clean Non-Overlapping X-Axis Date Labels
+    const maxLabels = Math.max(3, Math.floor(plotW / 84));
+    const labelStep = Math.max(1, Math.ceil((candles.length - 1) / maxLabels));
     for (let i = 0; i < candles.length; i += labelStep) {
-      out += `<text x="${getX(i)}" y="${H - 5}" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="monospace">${candles[i].label}</text>`;
+      const x = getX(i);
+      if (x < 28 || x > rightAxisX - 28) continue;
+      out += `<text x="${x}" y="${H - 5}" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="system-ui, -apple-system, sans-serif">${candles[i].label}</text>`;
     }
 
-    // Right Axis Vertical Divider
-    out += `<line x1="${rightAxisX}" y1="0" x2="${rightAxisX}" y2="${H}" stroke="var(--border)" stroke-width="1"/>`;
+    // Subtle right axis divider
+    out += `<line x1="${rightAxisX}" y1="0" x2="${rightAxisX}" y2="${H - xAxisH}" stroke="var(--border)" stroke-width="0.8" opacity="0.6"/>`;
 
-    // Running ATH Step Line
+    // 4. Running ATH Step Line
     if (options.showAth) {
       const athPts = runningAthY.map((py, i) => `${getX(i)},${py}`).join(' ');
-      out += `<polyline points="${athPts}" fill="none" stroke="var(--warn)" stroke-dasharray="5 3" stroke-width="1.5" opacity="0.9"/>`;
-      out += `<circle cx="${getX(athIdx)}" cy="${peakYs[athIdx]}" r="4.2" fill="var(--warn)" stroke="var(--bg)" stroke-width="1.5"/>`;
-      const lblX = Math.max(14, Math.min(rightAxisX - 130, getX(athIdx) - 58));
-      const lblY = Math.max(3, peakYs[athIdx] - 20);
-      const peakPrice = candles[athIdx].high;
-      out += `<rect x="${lblX}" y="${lblY}" width="124" height="17" rx="3" fill="var(--surface-2)" opacity="0.94"/>`;
-      out += `<text x="${lblX + 6}" y="${lblY + 12}" fill="var(--warn)" font-size="11" font-family="monospace">HIGH $${peakPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}</text>`;
+      out += `<polyline points="${athPts}" fill="none" stroke="var(--warn)" stroke-dasharray="4 3" stroke-width="1.3" opacity="0.85"/>`;
+      out += `<circle cx="${getX(athIdx)}" cy="${peakYs[athIdx]}" r="3.5" fill="var(--warn)" stroke="var(--bg)" stroke-width="1.2"/>`;
+      const peakStr = `ATH $${candles[athIdx].high.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+      const badgeW = peakStr.length * 7 + 12;
+      const lblX = Math.max(6, Math.min(rightAxisX - badgeW - 6, getX(athIdx) - badgeW / 2));
+      const lblY = Math.max(2, peakYs[athIdx] - 20);
+      out += `<rect x="${lblX}" y="${lblY}" width="${badgeW}" height="17" rx="3" fill="var(--surface-2)" opacity="0.92"/>`;
+      out += `<text x="${lblX + 6}" y="${lblY + 12}" fill="var(--warn)" font-size="11" font-weight="600" font-family="system-ui, sans-serif">${peakStr}</text>`;
     }
 
-    // Price Series
+    // 5. Crisp High-Resolution Price Series
     if (options.style === 'candles' || options.style === 'heikin') {
       candles.forEach((c, i) => {
         const x = getX(i);
@@ -212,35 +287,35 @@ window.PulseChart = {
         const yClose = mapY(c.close);
         const bodyTop = Math.min(yOpen, yClose);
         const bodyBot = Math.max(yOpen, yClose);
-        const bh = Math.max(1.8, bodyBot - bodyTop);
+        const bh = Math.max(1.2, bodyBot - bodyTop);
         const yHigh = peakYs[i];
         const yLow = Math.min(priceBottom - 1, mapY(c.low));
-        out += `<line x1="${x}" y1="${yHigh}" x2="${x}" y2="${yLow}" stroke="${color}" stroke-width="1.3"/>`;
-        out += `<rect x="${x - candleW / 2}" y="${bodyTop}" width="${candleW}" height="${bh}" rx="1" fill="${color}"/>`;
+        out += `<line x1="${x}" y1="${yHigh}" x2="${x}" y2="${yLow}" stroke="${color}" stroke-width="${wickW}"/>`;
+        out += `<rect x="${x - candleW / 2}" y="${bodyTop}" width="${candleW}" height="${bh}" fill="${color}"/>`;
       });
     } else {
       const pts = candles.map((c, i) => `${getX(i)},${mapY(c.close)}`).join(' ');
       if (options.style === 'area') {
         out += `<polygon points="${getX(0)},${priceBottom} ${pts} ${getX(candles.length - 1)},${priceBottom}" fill="var(--primary)" opacity="0.16"/>`;
       }
-      out += `<polyline points="${pts}" fill="none" stroke="var(--primary)" stroke-width="2.2"/>`;
+      out += `<polyline points="${pts}" fill="none" stroke="var(--primary)" stroke-width="2"/>`;
     }
 
-    // Real SMA 50 & SMA 200
+    // 6. Real SMA 50 & SMA 200
     if (options.showSma50) {
       const pts = candles
         .map((c, i) => (c.sma50 != null && c.sma50 >= minVal && c.sma50 <= maxVal) ? `${getX(i)},${mapY(c.sma50)}` : null)
         .filter(Boolean).join(' ');
-      if (pts) out += `<polyline points="${pts}" fill="none" stroke="var(--sma50)" stroke-width="1.9"/>`;
+      if (pts) out += `<polyline points="${pts}" fill="none" stroke="var(--sma50)" stroke-width="1.6"/>`;
     }
     if (options.showSma200) {
       const pts = candles
         .map((c, i) => (c.sma200 != null && c.sma200 >= minVal && c.sma200 <= maxVal) ? `${getX(i)},${mapY(c.sma200)}` : null)
         .filter(Boolean).join(' ');
-      if (pts) out += `<polyline points="${pts}" fill="none" stroke="var(--sma200)" stroke-width="1.8" stroke-dasharray="4 3"/>`;
+      if (pts) out += `<polyline points="${pts}" fill="none" stroke="var(--sma200)" stroke-width="1.5" stroke-dasharray="4 3"/>`;
     }
 
-    // Real SPY Compare Overlay
+    // 7. Real SPY Compare Overlay
     if (options.showCompare && options.compareCandles && options.compareCandles.length > 2) {
       const cmp = options.compareCandles;
       const baseAsset = candles[0].close;
@@ -251,55 +326,58 @@ window.PulseChart = {
         const clampedY = Math.min(priceBottom - 2, Math.max(priceTop + 2, mapY(equivPrice)));
         return `${getX(i)},${clampedY}`;
       }).join(' ');
-      out += `<polyline points="${cmpPts}" fill="none" stroke="var(--compare)" stroke-dasharray="3 3" stroke-width="1.8"/>`;
-      out += `<text x="16" y="${priceTop + 14}" fill="var(--compare)" font-size="11" font-family="monospace">Compare: SPY (Real %)</text>`;
+      out += `<polyline points="${cmpPts}" fill="none" stroke="var(--compare)" stroke-dasharray="3 3" stroke-width="1.6"/>`;
+      out += `<text x="12" y="${priceTop + 14}" fill="var(--compare)" font-size="11" font-family="system-ui, sans-serif">Compare: SPY</text>`;
     }
 
-    // RED ATH DRAWDOWN LINE: begins on peak ATH candle and sits strictly on top of each individual candle's peak post-ATH
+    // 8. Peak-Anchored Red ATH Drawdown Line (strictly above post-ATH candle peaks)
     if (options.showDrawdown && athIdx < candles.length - 1) {
       const ddIndices = [];
       for (let i = athIdx; i < candles.length; i++) ddIndices.push(i);
       const ddPts = ddIndices.map(i => `${getX(i)},${peakYs[i] - 3}`).join(' ');
       const athCeilPts = ddIndices.slice().reverse().map(i => `${getX(i)},${runningAthY[i] - 3}`).join(' ');
 
-      out += `<polygon points="${ddPts} ${athCeilPts}" fill="var(--down)" opacity="0.16"/>`;
-      out += `<polyline points="${ddPts}" fill="none" stroke="var(--down)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      out += `<polygon points="${ddPts} ${athCeilPts}" fill="var(--down)" opacity="0.14"/>`;
+      out += `<polyline points="${ddPts}" fill="none" stroke="var(--down)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
 
       const lastIdx = candles.length - 1;
       const pctDd = (((candles[lastIdx].close - candles[athIdx].high) / candles[athIdx].high) * 100).toFixed(1);
       const endX = getX(lastIdx);
       const endY = peakYs[lastIdx] - 3;
-      const badgeY = Math.max(4, endY - 22);
-      out += `<circle cx="${endX}" cy="${endY}" r="3.5" fill="var(--down)"/>`;
-      out += `<rect x="${Math.max(12, endX - 96)}" y="${badgeY}" width="92" height="18" rx="4" fill="var(--down)"/>`;
-      out += `<text x="${Math.max(58, endX - 50)}" y="${badgeY + 13}" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="bold" font-family="monospace">${pctDd}% DD</text>`;
+      const ddTxt = `${pctDd}% DD`;
+      const bw = ddTxt.length * 7 + 12;
+      const bx = Math.max(6, Math.min(rightAxisX - bw - 4, endX - bw));
+      const by = Math.max(4, endY - 22);
+      out += `<circle cx="${endX}" cy="${endY}" r="3" fill="var(--down)"/>`;
+      out += `<rect x="${bx}" y="${by}" width="${bw}" height="18" rx="4" fill="var(--down)"/>`;
+      out += `<text x="${bx + bw / 2}" y="${by + 13}" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="600" font-family="system-ui, sans-serif">${ddTxt}</text>`;
     }
 
-    // INTEGRATED BOTTOM REAL WILDER RSI(14) WITH OWN SMALLER Y-AXIS (70 / 50 / 30)
+    // 9. Integrated Bottom Real Wilder's RSI(14) with 1:1 Crisp Mini Y-Axis
     if (options.showRsi) {
-      out += `<line x1="0" y1="${rsiTop - 12}" x2="${W}" y2="${rsiTop - 12}" stroke="var(--border)" stroke-width="1.2"/>`;
+      out += `<line x1="0" y1="${rsiTop - 5}" x2="${W}" y2="${rsiTop - 5}" stroke="var(--border)" stroke-width="1"/>`;
       const mapRsiY = r => rsiBottom - (r / 100) * (rsiBottom - rsiTop);
       const y70 = mapRsiY(70);
       const y50 = mapRsiY(50);
       const y30 = mapRsiY(30);
 
-      out += `<rect x="10" y="${y70}" width="${rightAxisX - 10}" height="${y30 - y70}" fill="var(--primary)" opacity="0.08"/>`;
-      out += `<line x1="10" y1="${y70}" x2="${rightAxisX}" y2="${y70}" stroke="var(--muted)" stroke-dasharray="3 3" stroke-width="0.8" opacity="0.6"/>`;
-      out += `<line x1="10" y1="${y30}" x2="${rightAxisX}" y2="${y30}" stroke="var(--muted)" stroke-dasharray="3 3" stroke-width="0.8" opacity="0.6"/>`;
+      out += `<rect x="0" y="${y70}" width="${rightAxisX}" height="${y30 - y70}" fill="var(--primary)" opacity="0.07"/>`;
+      out += `<line x1="0" y1="${y70}" x2="${rightAxisX}" y2="${y70}" stroke="var(--muted)" stroke-dasharray="3 3" stroke-width="0.7" opacity="0.5"/>`;
+      out += `<line x1="0" y1="${y30}" x2="${rightAxisX}" y2="${y30}" stroke="var(--muted)" stroke-dasharray="3 3" stroke-width="0.7" opacity="0.5"/>`;
 
-      out += `<text x="16" y="${rsiTop + 4}" fill="var(--primary)" font-size="11" font-family="monospace" font-weight="bold">RSI(14)</text>`;
-      out += `<text x="${rightAxisX + 8}" y="${y70 + 3}" fill="var(--muted)" font-size="10" font-family="monospace">70</text>`;
-      out += `<text x="${rightAxisX + 8}" y="${y50 + 3}" fill="var(--muted)" font-size="10" font-family="monospace">50</text>`;
-      out += `<text x="${rightAxisX + 8}" y="${y30 + 3}" fill="var(--muted)" font-size="10" font-family="monospace">30</text>`;
+      out += `<text x="8" y="${rsiTop + 10}" fill="var(--primary)" font-size="11" font-weight="600" font-family="system-ui, sans-serif">RSI(14)</text>`;
+      out += `<text x="${rightAxisX + 6}" y="${y70 + 4}" fill="var(--muted)" font-size="10" font-family="system-ui, sans-serif">70</text>`;
+      out += `<text x="${rightAxisX + 6}" y="${y50 + 4}" fill="var(--muted)" font-size="10" font-family="system-ui, sans-serif">50</text>`;
+      out += `<text x="${rightAxisX + 6}" y="${y30 + 4}" fill="var(--muted)" font-size="10" font-family="system-ui, sans-serif">30</text>`;
 
       const rsiPts = candles
         .map((c, i) => (c.rsi != null) ? `${getX(i)},${mapRsiY(c.rsi)}` : null)
         .filter(Boolean).join(' ');
       if (rsiPts) {
-        out += `<polyline points="${rsiPts}" fill="none" stroke="var(--primary)" stroke-width="1.9"/>`;
+        out += `<polyline points="${rsiPts}" fill="none" stroke="var(--primary)" stroke-width="1.6"/>`;
         const lastC = candles[candles.length - 1];
         if (lastC.rsi != null) {
-          out += `<circle cx="${getX(candles.length - 1)}" cy="${mapRsiY(lastC.rsi)}" r="3.2" fill="var(--primary)"/>`;
+          out += `<circle cx="${getX(candles.length - 1)}" cy="${mapRsiY(lastC.rsi)}" r="2.8" fill="var(--primary)"/>`;
         }
       }
     }
@@ -307,14 +385,14 @@ window.PulseChart = {
     out += `<g id="crosshairGroup"></g>`;
     svg.innerHTML = out;
 
-    // Crosshair & Real OHLCV Tooltip (paused while dragging)
+    // Crosshair & Real OHLCV Tooltip
     svg.onmousemove = (e) => {
       if (this._dragState && this._dragState.moved) {
         tooltipEl.classList.add('hidden');
         return;
       }
       const rect = svg.getBoundingClientRect();
-      const relX = ((e.clientX - rect.left) / rect.width) * W;
+      const relX = e.clientX - rect.left;
       let nearest = 0;
       let bestDist = Infinity;
       for (let i = 0; i < candles.length; i++) {
@@ -325,7 +403,7 @@ window.PulseChart = {
       const cx = getX(nearest);
       const ch = svg.querySelector('#crosshairGroup');
       if (ch) {
-        ch.innerHTML = `<line x1="${cx}" y1="${priceTop}" x2="${cx}" y2="${H - 18}" stroke="var(--muted)" stroke-dasharray="3 3" stroke-width="1"/>`;
+        ch.innerHTML = `<line x1="${cx}" y1="${priceTop}" x2="${cx}" y2="${H - xAxisH}" stroke="var(--muted)" stroke-dasharray="3 3" stroke-width="1"/>`;
       }
       const ddPct = (((c.close - asset.ath) / asset.ath) * 100).toFixed(1);
       tooltipEl.classList.remove('hidden');

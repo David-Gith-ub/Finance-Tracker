@@ -263,7 +263,46 @@ button { font-family: inherit; cursor: pointer; }
 .dot-dd { background: var(--down); }
 .dot-sma50 { background: var(--sma50); }
 .dot-sma200 { background: var(--sma200); }
+.dot-vol { background: var(--muted); }
 .dot-rsi { background: var(--primary); }
+
+.period-gain {
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 12px 0;
+  min-height: 22px;
+  background: var(--surface);
+}
+
+.custom-span-drawer {
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.custom-span-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.custom-num-input {
+  width: 68px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  font-family: ui-monospace, monospace;
+}
+.btn-sm { padding: 5px 12px; }
+.flex-1 { flex: 1; min-width: 140px; max-width: 260px; }
+.tf-custom-btn { border-style: dashed; }
 
 /* Large Interactive Chart Canvas */
 .chart-stage {

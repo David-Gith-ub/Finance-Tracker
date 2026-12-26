@@ -1,10 +1,16 @@
-// Cloudflare Pages Function / Worker handler: /api/history?symbol=NVDA&interval=1wk&range=max
-// Fetches real historical OHLCV candles + true All-Time High & inception metadata from Yahoo Finance.
+// Cloudflare Pages Function / Worker handler: /api/history?symbol=NVDA&interval=1wk&range=10y
+// Fetches true high-resolution OHLCV candles (1d up to 5y, 1wk up to 10y, 1mo max) from Yahoo Finance.
 export async function onRequestGet(context) {
   const url = new URL(context.request.url);
   const symbol = (url.searchParams.get('symbol') || '').trim();
-  const range = url.searchParams.get('range') || 'max';
   const interval = url.searchParams.get('interval') || '1wk';
+  // Use Yahoo-safe range per interval so Yahoo doesn't silently coarsen 1wk into 1mo!
+  let range = url.searchParams.get('range');
+  if (!range) {
+    if (interval === '1d') range = '5y';
+    else if (interval === '1wk') range = '10y';
+    else range = 'max';
+  }
 
   if (!symbol) {
     return jsonResp({ error: 'Missing symbol parameter' }, 400);
@@ -15,7 +21,7 @@ export async function onRequestGet(context) {
 
   for (const host of hosts) {
     try {
-      const endpoint = `https://${host}/v8/finance/chart/${encodeURIComponent(symbol)}?range=${encodeURIComponent(range)}&interval=${encodeURIComponent(interval)}&includePrePost=false&events=div%2Csplits`;
+      const endpoint = `https://${host}/v8/finance/chart/${encodeURIComponent(symbol)}?range=${encodeURIComponent(range)}&interval=${encodeURIComponent(interval)}&includePrePost=false`;
       const resp = await fetch(endpoint, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
@@ -82,6 +88,8 @@ export async function onRequestGet(context) {
 
   return jsonResp({
     symbol,
+    interval,
+    range,
     name: meta.longName || meta.shortName || symbol,
     currency: meta.currency || 'USD',
     price: regularPrice,

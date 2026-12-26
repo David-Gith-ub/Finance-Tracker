@@ -49,41 +49,64 @@
         </div>
       </div>
 
-      <!-- Interactive Zoomable & Pannable Chart Stage -->
+      <!-- Period Gain/Loss Banner (MyStocks style) -->
+      <div id="periodGainBanner" class="period-gain mono"></div>
+
+      <!-- Interactive Zoomable & Pannable Chart Stage (1:1 Native SVG Aspect Ratio) -->
       <div class="chart-stage" id="chartStage">
         <div id="chartTooltip" class="chart-tooltip hidden"></div>
-        <svg id="unifiedChartSvg" viewBox="0 0 960 480" preserveAspectRatio="none" class="chart-svg"></svg>
+        <svg id="unifiedChartSvg" class="chart-svg"></svg>
       </div>
 
-      <!-- UNDER THE CHART: Timeline, Date Range, Chart Style, Zoom & Indicators -->
+      <!-- UNDER THE CHART: Timeline Buttons + Custom Popover, Candle Duration, Style, Zoom & Indicators -->
       <div class="chart-under-controls">
-        <!-- Bottom-Right Timeline Controls: Custom Inception Slider + Segment Buttons -->
+        <!-- Bottom-Right Timeline Segment Buttons + Custom Button -->
         <div class="timeline-footer">
-          <div class="timeline-slider-row">
-            <span class="muted">Custom Span:</span>
-            <input id="customTimelineSlider" type="range" min="1" max="27" value="3" class="timeline-slider" />
-            <span id="customTimelineReadout" class="timeline-readout">3 Years</span>
-          </div>
           <div class="timeframe-buttons" id="timeframes">
             <button data-years="0.08" class="tf-btn">1M</button>
             <button data-years="0.25" class="tf-btn">3M</button>
+            <button data-years="0.5" class="tf-btn">6M</button>
             <button data-years="1" class="tf-btn">1Y</button>
-            <button data-years="3" class="tf-btn active">3Y</button>
-            <button data-years="6" class="tf-btn">6Y</button>
+            <button data-years="3" class="tf-btn">3Y</button>
+            <button data-years="5" class="tf-btn active">5Y</button>
             <button data-years="10" class="tf-btn">10Y</button>
-            <button data-years="ALL" class="tf-btn">ALL</button>
+            <button data-years="ALL" class="tf-btn">Max</button>
+            <button id="customSpanBtn" class="tf-btn tf-custom-btn">Custom ▾</button>
           </div>
         </div>
 
-        <!-- Date Range Pill + Chart Style & Zoom Controls -->
+        <!-- Collapsible Custom Timescale Panel (Only opens when Custom button is clicked) -->
+        <div id="customSpanDrawer" class="custom-span-drawer hidden">
+          <div class="custom-span-row">
+            <span class="muted">Custom Range:</span>
+            <input id="customNumInput" type="number" min="1" max="50" value="6" class="custom-num-input" />
+            <select id="customUnitSelect" class="ctrl-select">
+              <option value="years" selected>Years</option>
+              <option value="months">Months</option>
+            </select>
+            <button id="applyCustomSpanBtn" class="btn-primary btn-sm">Apply</button>
+          </div>
+          <div class="custom-span-row">
+            <input id="customTimelineSlider" type="range" min="1" max="27" value="6" class="timeline-slider flex-1" />
+            <span id="customTimelineReadout" class="timeline-readout">6 Years</span>
+          </div>
+        </div>
+
+        <!-- Date Range Pill + Chart Style, Candle Duration & Zoom Controls -->
         <div class="chart-controls-bar">
           <span id="visibleRangeBadge" class="range-pill mono">Loading range...</span>
           <div class="chart-controls">
             <select id="chartStyle" class="ctrl-select" title="Chart Type">
-              <option value="candles">Candles</option>
+              <option value="candles">Candle</option>
               <option value="heikin">Heikin-Ashi</option>
               <option value="line">Line</option>
               <option value="area">Area</option>
+            </select>
+            <select id="candleDuration" class="ctrl-select" title="Candle Duration">
+              <option value="auto" selected>Tick: Auto</option>
+              <option value="1d">Tick: 1 Day</option>
+              <option value="1wk">Tick: 1 Week</option>
+              <option value="1mo">Tick: 1 Month</option>
             </select>
             <button id="toggleLog" class="ctrl-btn">LOG</button>
             <button id="toggleCompare" class="ctrl-btn">+Cmp SPY</button>
@@ -102,6 +125,7 @@
             <label class="ind-toggle"><input type="checkbox" id="chkDrawdownLine" checked /> <span class="dot dot-dd"></span>ATH Drawdown</label>
             <label class="ind-toggle"><input type="checkbox" id="chkSma50" checked /> <span class="dot dot-sma50"></span>SMA 50</label>
             <label class="ind-toggle"><input type="checkbox" id="chkSma200" /> <span class="dot dot-sma200"></span>SMA 200</label>
+            <label class="ind-toggle"><input type="checkbox" id="chkVolume" checked /> <span class="dot dot-vol"></span>Volume</label>
             <label class="ind-toggle"><input type="checkbox" id="chkRsiIntegrated" checked /> <span class="dot dot-rsi"></span>RSI (Bottom)</label>
           </div>
           <span class="pan-hint">Scroll / pinch to zoom • Drag left/right to pan</span>

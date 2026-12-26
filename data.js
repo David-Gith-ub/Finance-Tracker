@@ -177,16 +177,15 @@ window.PulseData = {
     return asset;
   },
 
-  // Fetch real historical OHLCV from Cloudflare Worker (/api/history) or Binance fallback for Crypto
-  async fetchHistory(asset, mode = 'weekly') {
-    const cacheKey = `${asset.symbol}_${mode}`;
+  // Fetch real historical OHLCV for a specific candle interval ('1d' = 5y daily, '1wk' = 10y weekly, '1mo' = max monthly)
+  async fetchHistory(asset, interval = '1wk') {
+    const cacheKey = `${asset.symbol}_${interval}`;
     const existing = this.historyCache[cacheKey];
     if (existing && (Date.now() - existing.fetchedAt) < 180000) {
       return existing;
     }
 
-    const range = mode === 'daily' ? '2y' : 'max';
-    const interval = mode === 'daily' ? '1d' : '1wk';
+    const range = interval === '1d' ? '5y' : (interval === '1wk' ? '10y' : 'max');
 
     // 1. Try Cloudflare Worker /api/history
     if (location.protocol.startsWith('http')) {
@@ -195,7 +194,7 @@ window.PulseData = {
         if (res.ok) {
           const data = await res.json();
           if (data && Array.isArray(data.candles) && data.candles.length > 5) {
-            this.applyHistoryMeta(asset, data, mode);
+            this.applyHistoryMeta(asset, data, interval);
             const entry = { candles: data.candles, interval, fetchedAt: Date.now(), source: 'LIVE YAHOO' };
             this.historyCache[cacheKey] = entry;
             this.liveMode = 'LIVE YAHOO';
@@ -205,10 +204,10 @@ window.PulseData = {
       } catch (_) {}
     }
 
-    // 2. Fallback for Crypto via public Binance Klines API (works even locally!)
+    // 2. Fallback for Crypto via public Binance Klines API
     if (asset.binanceSymbol) {
       try {
-        const bInt = mode === 'daily' ? '1d' : '1w';
+        const bInt = interval === '1d' ? '1d' : (interval === '1wk' ? '1w' : '1M');
         const res = await fetch(`https://api.binance.com/api/v3/klines?symbol=${asset.binanceSymbol}&interval=${bInt}&limit=1000`);
         if (res.ok) {
           const rows = await res.json();
@@ -234,7 +233,7 @@ window.PulseData = {
               athTimestamp,
               firstTradeDate: candles[0].t,
               candles
-            }, mode);
+            }, interval);
             const entry = { candles, interval, fetchedAt: Date.now(), source: 'LIVE BINANCE' };
             this.historyCache[cacheKey] = entry;
             this.liveMode = 'LIVE BINANCE';
@@ -247,14 +246,13 @@ window.PulseData = {
     return existing || null;
   },
 
-  applyHistoryMeta(asset, data, mode) {
-    if (data.price) asset.price = Number(data.price.toFixed(data.price > 1000 ? 2 : 2));
+  applyHistoryMeta(asset, data, interval) {
+    if (data.price) asset.price = Number(data.price.toFixed(2));
     if (typeof data.changePct === 'number') asset.change = Number(data.changePct.toFixed(2));
     if (data.name && asset.name === asset.symbol) asset.name = data.name;
 
-    // Only overwrite true all-time high & inception from full 'max' weekly history
-    if (mode === 'weekly' && data.ath) {
-      asset.ath = Number(data.ath.toFixed(data.ath > 1000 ? 2 : 2));
+    if (interval === '1mo' && data.ath) {
+      asset.ath = Number(data.ath.toFixed(2));
       asset.athTimestamp = data.athTimestamp;
       asset.timeAth = formatDurationSince(data.athTimestamp);
       if (data.firstTradeDate) {
@@ -269,7 +267,6 @@ window.PulseData = {
       asset.timeAth = formatDurationSince(data.athTimestamp);
     }
 
-    // Compute real RVOL from last candle vs 20-period average volume
     if (Array.isArray(data.candles) && data.candles.length > 20) {
       const recent = data.candles.slice(-21, -1).map(c => c.volume).filter(v => v > 0);
       const lastVol = data.candles[data.candles.length - 1].volume;
@@ -279,7 +276,6 @@ window.PulseData = {
       }
     }
 
-    // Update 52W High / Low row if present
     if (data.fiftyTwoWeekHigh && data.fiftyTwoWeekLow) {
       const rangeStr = `$${Number(data.fiftyTwoWeekLow).toLocaleString(undefined, { maximumFractionDigits: 2 })} – $${Number(data.fiftyTwoWeekHigh).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
       const row = asset.specific.find(r => r[0] === '52W High / Low');
@@ -287,38 +283,50 @@ window.PulseData = {
     }
   },
 
-  // Return full available timestamp bounds [minT, maxT] for an asset
+  // Choose best interval when candleDuration === 'auto'
+  resolveInterval(spanYears, candleDuration = 'auto') {
+    if (candleDuration && candleDuration !== 'auto') return candleDuration;
+    if (spanYears <= 1.2) return '1d';
+    if (spanYears <= 9.5) return '1wk';
+    return '1mo';
+  },
+
+  // Return full available timestamp bounds [minT, maxT] across all loaded intervals
   getFullTimeBounds(asset) {
-    const wk = this.historyCache[`${asset.symbol}_weekly`];
-    const dy = this.historyCache[`${asset.symbol}_daily`];
-    const primary = wk || dy;
-    if (!primary || !primary.candles.length) return null;
-    const minT = primary.candles[0].t;
-    const maxT = Math.max(
-      primary.candles[primary.candles.length - 1].t,
-      dy && dy.candles.length ? dy.candles[dy.candles.length - 1].t : 0
-    );
+    const entries = ['1mo', '1wk', '1d'].map(k => this.historyCache[`${asset.symbol}_${k}`]).filter(e => e && e.candles.length);
+    if (!entries.length) return null;
+    const minT = Math.min(...entries.map(e => e.candles[0].t));
+    const maxT = Math.max(...entries.map(e => e.candles[e.candles.length - 1].t));
     return { minT, maxT };
   },
 
-  // Get real candles for an arbitrary [startT, endT] zoom/pan window
-  getVisibleWindow(asset, startT, endT) {
+  // Get crisp high-resolution candles for [startT, endT] respecting user's candle duration ('auto' | '1d' | '1wk' | '1mo')
+  getVisibleWindow(asset, startT, endT, candleDuration = 'auto') {
     const spanYears = Math.max(0.02, (endT - startT) / (365.25 * 86400));
-    const dy = this.historyCache[`${asset.symbol}_daily`];
-    const wk = this.historyCache[`${asset.symbol}_weekly`];
+    const preferred = this.resolveInterval(spanYears, candleDuration);
 
-    // Prefer daily candles when zoomed into <= 1.6 years AND daily history covers startT
-    let entry = wk || dy;
-    if (spanYears <= 1.6 && dy && dy.candles.length > 5 && dy.candles[0].t <= startT + 7 * 86400) {
-      entry = dy;
+    const order = preferred === '1d' ? ['1d', '1wk', '1mo'] : (preferred === '1wk' ? ['1wk', '1mo', '1d'] : ['1mo', '1wk', '1d']);
+    let entry = null;
+    for (const k of order) {
+      const cand = this.historyCache[`${asset.symbol}_${k}`];
+      if (cand && cand.candles.length > 3) {
+        // If user explicitly chose a candle interval, use it; if auto, ensure it roughly covers startT
+        if (candleDuration !== 'auto' || cand.candles[0].t <= startT + 45 * 86400 || k === '1mo') {
+          entry = cand;
+          break;
+        }
+      }
     }
-
+    if (!entry) {
+      entry = order.map(k => this.historyCache[`${asset.symbol}_${k}`]).find(Boolean);
+    }
     if (!entry || !entry.candles.length) return null;
 
     const full = entry.candles;
     const isDaily = entry.interval === '1d';
-    const p50 = isDaily ? 50 : 10;
-    const p200 = isDaily ? 200 : 40;
+    const isWeekly = entry.interval === '1wk';
+    const p50 = isDaily ? 50 : (isWeekly ? 10 : 3);
+    const p200 = isDaily ? 200 : (isWeekly ? 40 : 10);
 
     const closes = full.map(c => c.close);
     const sma50Full = this.calcSMA(closes, p50);
@@ -328,14 +336,15 @@ window.PulseData = {
     let startIdx = full.findIndex(c => c.t >= startT);
     if (startIdx < 0) startIdx = 0;
     let endIdx = full.length - 1;
+    const padSec = isDaily ? 86400 : (isWeekly ? 7 * 86400 : 31 * 86400);
     for (let i = full.length - 1; i >= startIdx; i--) {
-      if (full[i].t <= endT + (isDaily ? 86400 : 7 * 86400)) {
+      if (full[i].t <= endT + padSec) {
         endIdx = i;
         break;
       }
     }
-    if (endIdx - startIdx < 4) {
-      startIdx = Math.max(0, endIdx - 10);
+    if (endIdx - startIdx < 3) {
+      startIdx = Math.max(0, endIdx - 12);
     }
 
     let sliced = [];
@@ -348,8 +357,8 @@ window.PulseData = {
       });
     }
 
-    // Accurately merge OHLC buckets if > 150 bars so SVG stays crisp & fast
-    const maxBars = 150;
+    // Keep up to 340 high-resolution candles (just like My Stocks Portfolio!)
+    const maxBars = 340;
     if (sliced.length > maxBars) {
       const bucketSize = Math.ceil(sliced.length / maxBars);
       const merged = [];
@@ -371,11 +380,14 @@ window.PulseData = {
       sliced = merged;
     }
 
-    return sliced.map(c => ({
-      ...c,
-      label: formatDateLabel(c.t, spanYears),
-      fullDate: new Date(c.t * 1000).toISOString().slice(0, 10)
-    }));
+    return {
+      interval: entry.interval,
+      candles: sliced.map(c => ({
+        ...c,
+        label: formatDateLabel(c.t, spanYears),
+        fullDate: new Date(c.t * 1000).toISOString().slice(0, 10)
+      }))
+    };
   },
 
   calcSMA(values, period) {
