@@ -244,16 +244,59 @@ window.PulseChart = {
 
     const peakYs = candles.map(c => Math.max(priceTop + 2, mapY(c.high)));
 
-    const runningAthY = [];
-    let bestPeakY = Infinity;
-    let athIdx = 0;
-    peakYs.forEach((py, i) => {
-      if (py <= bestPeakY) {
-        bestPeakY = py;
-        athIdx = i;
+    // Partition visible candles into ATH drawdown regimes to find:
+    // (a) Significant ATHs with deep drawdowns (for horizontal orange dotted ATH lines)
+    // (b) The single deepest drawdown trough in the currently visible portion of the graph
+    const regimes = [];
+    let curPeakIdx = 0;
+    let curPeakHigh = candles[0].high;
+    let curTroughIdx = 0;
+    let curMaxDd = 0;
+
+    for (let i = 1; i < candles.length; i++) {
+      if (candles[i].high > curPeakHigh) {
+        if (i > curPeakIdx + 1 && curMaxDd < 0) {
+          regimes.push({
+            peakIdx: curPeakIdx,
+            peakHigh: curPeakHigh,
+            endIdx: i,
+            troughIdx: curTroughIdx,
+            maxDdPct: curMaxDd
+          });
+        }
+        curPeakIdx = i;
+        curPeakHigh = candles[i].high;
+        curTroughIdx = i;
+        curMaxDd = 0;
+      } else {
+        const dd = ((candles[i].low - curPeakHigh) / curPeakHigh) * 100;
+        if (dd < curMaxDd) {
+          curMaxDd = dd;
+          curTroughIdx = i;
+        }
       }
-      runningAthY.push(bestPeakY);
-    });
+    }
+    if (candles.length - 1 > curPeakIdx && curMaxDd < 0) {
+      regimes.push({
+        peakIdx: curPeakIdx,
+        peakHigh: curPeakHigh,
+        endIdx: candles.length - 1,
+        troughIdx: curTroughIdx,
+        maxDdPct: curMaxDd
+      });
+    }
+
+    // Significant ATHs: only drawmaps with deep drawdowns (>= 10%), or fallback to single deepest if >= 4%
+    let sigRegimes = regimes.filter(r => r.maxDdPct <= -10);
+    if (!sigRegimes.length && regimes.length) {
+      const best = regimes.reduce((a, b) => (b.maxDdPct < a.maxDdPct ? b : a), regimes[0]);
+      if (best.maxDdPct <= -4) sigRegimes = [best];
+    }
+
+    // Single deepest drawdown regime in the currently shown window
+    const deepestRegime = regimes.length
+      ? regimes.reduce((a, b) => (b.maxDdPct < a.maxDdPct ? b : a), regimes[0])
+      : null;
 
     let out = '';
 
@@ -291,17 +334,26 @@ window.PulseChart = {
     // Subtle right axis divider
     out += `<line x1="${rightAxisX}" y1="0" x2="${rightAxisX}" y2="${H - xAxisH}" stroke="var(--border)" stroke-width="0.8" opacity="0.6"/>`;
 
-    // 4. Running ATH Step Line
-    if (options.showAth) {
-      const athPts = runningAthY.map((py, i) => `${getX(i)},${py}`).join(' ');
-      out += `<polyline points="${athPts}" fill="none" stroke="var(--warn)" stroke-dasharray="4 3" stroke-width="1.3" opacity="0.85"/>`;
-      out += `<circle cx="${getX(athIdx)}" cy="${peakYs[athIdx]}" r="3.5" fill="var(--warn)" stroke="var(--bg)" stroke-width="1.2"/>`;
-      const peakStr = `ATH $${candles[athIdx].high.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
-      const badgeW = peakStr.length * 7 + 12;
-      const lblX = Math.max(6, Math.min(rightAxisX - badgeW - 6, getX(athIdx) - badgeW / 2));
-      const lblY = Math.max(2, peakYs[athIdx] - 20);
-      out += `<rect x="${lblX}" y="${lblY}" width="${badgeW}" height="17" rx="3" fill="var(--surface-2)" opacity="0.92"/>`;
-      out += `<text x="${lblX + 6}" y="${lblY + 12}" fill="var(--warn)" font-size="11" font-weight="600" font-family="system-ui, sans-serif">${peakStr}</text>`;
+    // 4. Significant ATH Dotted Orange Lines (ONLY on significant ATHs with deep drawdowns — NOT following the entire chart)
+    if (options.showAth && sigRegimes.length) {
+      let lastLblRight = -999;
+      sigRegimes.forEach(r => {
+        const x1 = getX(r.peakIdx);
+        const x2 = getX(r.endIdx);
+        const y = peakYs[r.peakIdx];
+        out += `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="var(--warn)" stroke-dasharray="4 3" stroke-width="1.35" opacity="0.88"/>`;
+        out += `<circle cx="${x1}" cy="${y}" r="3.2" fill="var(--warn)" stroke="var(--bg)" stroke-width="1.1"/>`;
+
+        const peakStr = `ATH $${r.peakHigh.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+        const badgeW = peakStr.length * 6.8 + 10;
+        const lblX = Math.max(4, Math.min(rightAxisX - badgeW - 4, x1 - badgeW / 2));
+        if (lblX > lastLblRight + 6) {
+          const lblY = Math.max(2, y - 20);
+          out += `<rect x="${lblX}" y="${lblY}" width="${badgeW}" height="17" rx="3" fill="var(--surface-2)" opacity="0.92"/>`;
+          out += `<text x="${lblX + 5}" y="${lblY + 12}" fill="var(--warn)" font-size="11" font-weight="600" font-family="system-ui, sans-serif">${peakStr}</text>`;
+          lastLblRight = lblX + badgeW;
+        }
+      });
     }
 
     // 5. Crisp High-Resolution Price Series
@@ -328,21 +380,21 @@ window.PulseChart = {
       out += `<polyline points="${pts}" fill="none" stroke="var(--primary)" stroke-width="2"/>`;
     }
 
-    // 6. Real SMA 50 & SMA 200
+    // 6. Real SMA 50 & SMA 200 (transparent solid lines — only ATH line is dotted)
     if (options.showSma50) {
       const pts = candles
         .map((c, i) => (c.sma50 != null && c.sma50 >= minVal && c.sma50 <= maxVal) ? `${getX(i)},${mapY(c.sma50)}` : null)
         .filter(Boolean).join(' ');
-      if (pts) out += `<polyline points="${pts}" fill="none" stroke="var(--sma50)" stroke-width="1.6"/>`;
+      if (pts) out += `<polyline points="${pts}" fill="none" stroke="var(--sma50)" stroke-width="1.6" opacity="0.72"/>`;
     }
     if (options.showSma200) {
       const pts = candles
         .map((c, i) => (c.sma200 != null && c.sma200 >= minVal && c.sma200 <= maxVal) ? `${getX(i)},${mapY(c.sma200)}` : null)
         .filter(Boolean).join(' ');
-      if (pts) out += `<polyline points="${pts}" fill="none" stroke="var(--sma200)" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+      if (pts) out += `<polyline points="${pts}" fill="none" stroke="var(--sma200)" stroke-width="1.6" opacity="0.58"/>`;
     }
 
-    // 7. Real SPY Compare Overlay
+    // 7. Real SPY Compare Overlay (transparent solid line)
     if (options.showCompare && options.compareCandles && options.compareCandles.length > 2) {
       const cmp = options.compareCandles;
       const baseAsset = candles[0].close;
@@ -353,34 +405,35 @@ window.PulseChart = {
         const clampedY = Math.min(priceBottom - 2, Math.max(priceTop + 2, mapY(equivPrice)));
         return `${getX(i)},${clampedY}`;
       }).join(' ');
-      out += `<polyline points="${cmpPts}" fill="none" stroke="var(--compare)" stroke-dasharray="3 3" stroke-width="1.6"/>`;
-      out += `<text x="12" y="${priceTop + 14}" fill="var(--compare)" font-size="11" font-family="system-ui, sans-serif">Compare: SPY</text>`;
+      out += `<polyline points="${cmpPts}" fill="none" stroke="var(--compare)" stroke-width="1.6" opacity="0.65"/>`;
+      out += `<text x="12" y="${priceTop + 14}" fill="var(--compare)" font-size="11" font-family="system-ui, sans-serif" opacity="0.85">Compare: SPY</text>`;
     }
 
-    // 8. Peak-Anchored Red ATH Drawdown Line (strictly above post-ATH candle peaks)
-    if (options.showDrawdown && athIdx < candles.length - 1) {
+    // 8. Peak-Anchored Red ATH Drawdown Line + Single Marker at the LOWEST Point in the Shown Graph
+    if (options.showDrawdown && deepestRegime && deepestRegime.troughIdx > deepestRegime.peakIdx) {
+      const r = deepestRegime;
       const ddIndices = [];
-      for (let i = athIdx; i < candles.length; i++) ddIndices.push(i);
-      const ddPts = ddIndices.map(i => `${getX(i)},${peakYs[i] - 3}`).join(' ');
-      const athCeilPts = ddIndices.slice().reverse().map(i => `${getX(i)},${runningAthY[i] - 3}`).join(' ');
+      for (let i = r.peakIdx; i <= r.endIdx; i++) ddIndices.push(i);
+      const peakCeilY = peakYs[r.peakIdx] - 2;
+      const ddPts = ddIndices.map(i => `${getX(i)},${peakYs[i] - 2}`).join(' ');
+      const athCeilPts = ddIndices.slice().reverse().map(i => `${getX(i)},${peakCeilY}`).join(' ');
 
-      out += `<polygon points="${ddPts} ${athCeilPts}" fill="var(--down)" opacity="0.14"/>`;
-      out += `<polyline points="${ddPts}" fill="none" stroke="var(--down)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      out += `<polygon points="${ddPts} ${athCeilPts}" fill="var(--down)" opacity="0.12"/>`;
+      out += `<polyline points="${ddPts}" fill="none" stroke="var(--down)" stroke-width="1.8" opacity="0.8" stroke-linejoin="round" stroke-linecap="round"/>`;
 
-      const lastIdx = candles.length - 1;
-      const pctDd = (((candles[lastIdx].close - candles[athIdx].high) / candles[athIdx].high) * 100).toFixed(1);
-      const endX = getX(lastIdx);
-      const endY = peakYs[lastIdx] - 3;
-      const ddTxt = `${pctDd}% DD`;
-      const bw = ddTxt.length * 7 + 12;
-      const bx = Math.max(6, Math.min(rightAxisX - bw - 4, endX - bw));
-      const by = Math.max(4, endY - 22);
-      out += `<circle cx="${endX}" cy="${endY}" r="3" fill="var(--down)"/>`;
-      out += `<rect x="${bx}" y="${by}" width="${bw}" height="18" rx="4" fill="var(--down)"/>`;
+      // Marker anchored cleanly at the LOWEST trough point in the currently shown window
+      const lowX = getX(r.troughIdx);
+      const lowY = Math.min(priceBottom - 2, mapY(candles[r.troughIdx].low));
+      const ddTxt = `${r.maxDdPct.toFixed(1)}% DD`;
+      const bw = ddTxt.length * 6.8 + 12;
+      const bx = Math.max(6, Math.min(rightAxisX - bw - 4, lowX - bw / 2));
+      const by = Math.min(priceBottom - 20, lowY + 6);
+      out += `<circle cx="${lowX}" cy="${lowY}" r="3.5" fill="var(--down)" stroke="var(--bg)" stroke-width="1.2"/>`;
+      out += `<rect x="${bx}" y="${by}" width="${bw}" height="18" rx="4" fill="var(--down)" opacity="0.92"/>`;
       out += `<text x="${bx + bw / 2}" y="${by + 13}" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="600" font-family="system-ui, sans-serif">${ddTxt}</text>`;
     }
 
-    // 9. Integrated Bottom Real Wilder's RSI(14) with 1:1 Crisp Mini Y-Axis
+    // 9. Integrated Bottom Real Wilder's RSI(14) with 1:1 Crisp Mini Y-Axis (transparent solid reference lines)
     if (options.showRsi) {
       out += `<line x1="0" y1="${rsiTop - 5}" x2="${W}" y2="${rsiTop - 5}" stroke="var(--border)" stroke-width="1"/>`;
       const mapRsiY = r => rsiBottom - (r / 100) * (rsiBottom - rsiTop);
@@ -389,8 +442,8 @@ window.PulseChart = {
       const y30 = mapRsiY(30);
 
       out += `<rect x="0" y="${y70}" width="${rightAxisX}" height="${y30 - y70}" fill="var(--primary)" opacity="0.07"/>`;
-      out += `<line x1="0" y1="${y70}" x2="${rightAxisX}" y2="${y70}" stroke="var(--muted)" stroke-dasharray="3 3" stroke-width="0.7" opacity="0.5"/>`;
-      out += `<line x1="0" y1="${y30}" x2="${rightAxisX}" y2="${y30}" stroke="var(--muted)" stroke-dasharray="3 3" stroke-width="0.7" opacity="0.5"/>`;
+      out += `<line x1="0" y1="${y70}" x2="${rightAxisX}" y2="${y70}" stroke="var(--muted)" stroke-width="0.8" opacity="0.28"/>`;
+      out += `<line x1="0" y1="${y30}" x2="${rightAxisX}" y2="${y30}" stroke="var(--muted)" stroke-width="0.8" opacity="0.28"/>`;
 
       out += `<text x="8" y="${rsiTop + 10}" fill="var(--primary)" font-size="11" font-weight="600" font-family="system-ui, sans-serif">RSI(14)</text>`;
       out += `<text x="${rightAxisX + 6}" y="${y70 + 4}" fill="var(--muted)" font-size="10" font-family="system-ui, sans-serif">70</text>`;
@@ -401,7 +454,7 @@ window.PulseChart = {
         .map((c, i) => (c.rsi != null) ? `${getX(i)},${mapRsiY(c.rsi)}` : null)
         .filter(Boolean).join(' ');
       if (rsiPts) {
-        out += `<polyline points="${rsiPts}" fill="none" stroke="var(--primary)" stroke-width="1.6"/>`;
+        out += `<polyline points="${rsiPts}" fill="none" stroke="var(--primary)" stroke-width="1.6" opacity="0.82"/>`;
         const lastC = candles[candles.length - 1];
         if (lastC.rsi != null) {
           out += `<circle cx="${getX(candles.length - 1)}" cy="${mapRsiY(lastC.rsi)}" r="2.8" fill="var(--primary)"/>`;
@@ -430,7 +483,7 @@ window.PulseChart = {
       const cx = getX(nearest);
       const ch = svg.querySelector('#crosshairGroup');
       if (ch) {
-        ch.innerHTML = `<line x1="${cx}" y1="${priceTop}" x2="${cx}" y2="${H - xAxisH}" stroke="var(--muted)" stroke-dasharray="3 3" stroke-width="1"/>`;
+        ch.innerHTML = `<line x1="${cx}" y1="${priceTop}" x2="${cx}" y2="${H - xAxisH}" stroke="var(--muted)" stroke-width="1" opacity="0.45"/>`;
       }
       const ddPct = (((c.close - asset.ath) / asset.ath) * 100).toFixed(1);
       tooltipEl.classList.remove('hidden');
