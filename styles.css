@@ -363,13 +363,14 @@ button { font-family: inherit; cursor: pointer; }
 .chart-stage {
   position: relative;
   width: 100%;
-  height: 62vh;
-  min-height: 430px;
-  max-height: 680px;
+  height: clamp(430px, 62vh, 660px);
   padding: 0;
   background: var(--bg);
   user-select: none;
   touch-action: pan-y;
+}
+.chart-stage.no-rsi {
+  height: calc(clamp(430px, 62vh, 660px) - 84px);
 }
 .chart-svg {
   width: 100%;
@@ -441,7 +442,8 @@ button { font-family: inherit; cursor: pointer; }
 @media (max-width: 860px) {
   .chart-hero { margin: 8px 8px 0; }
   .lower-single { margin: 12px 8px 0; }
-  .chart-stage { height: 56vh; min-height: 360px; }
+  .chart-stage { height: clamp(380px, 56vh, 520px); }
+  .chart-stage.no-rsi { height: calc(clamp(380px, 56vh, 520px) - 84px); }
 }
 
 .modal-watchlist { max-width: 460px; }

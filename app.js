@@ -205,6 +205,10 @@
       ? window.PulseData.getVisibleWindow(spyAsset, state.viewStartT, state.viewEndT, state.candleDuration)
       : null;
 
+    const showRsi = document.getElementById('chkRsiIntegrated').checked;
+    const stageEl = document.getElementById('chartStage');
+    if (stageEl) stageEl.classList.toggle('no-rsi', !showRsi);
+
     window.PulseChart.render(
       svg,
       document.getElementById('chartTooltip'),
@@ -220,7 +224,7 @@
         showSma50: document.getElementById('chkSma50').checked,
         showSma200: document.getElementById('chkSma200').checked,
         showVolume: document.getElementById('chkVolume').checked,
-        showRsi: document.getElementById('chkRsiIntegrated').checked
+        showRsi
       }
     );
   }
