@@ -49,20 +49,14 @@
         </div>
       </div>
 
-      <!-- Period Gain Banner -->
-      <div class="chart-meta-strip">
-        <div id="periodGainBanner" class="period-gain mono"></div>
-      </div>
-
-      <!-- Interactive Zoomable & Pannable Chart Stage (1:1 Native SVG Aspect Ratio) -->
+      <!-- Interactive Pannable Chart Stage (Borderless Edge-to-Edge 1:1 Native SVG) -->
       <div class="chart-stage" id="chartStage">
         <div id="chartTooltip" class="chart-corner-hud hidden"></div>
         <svg id="unifiedChartSvg" class="chart-svg"></svg>
       </div>
 
-      <!-- UNDER THE CHART: Timeline Buttons + Custom Popover, Candle Duration, Style, Zoom & Indicators -->
+      <!-- UNDER THE CHART: Clean Timeframe Row + Custom Button + Cog Settings Button -->
       <div class="chart-under-controls">
-        <!-- Bottom-Right Timeline Segment Buttons + Custom Button -->
         <div class="timeline-footer">
           <div class="timeframe-buttons" id="timeframes">
             <button data-years="0.08" class="tf-btn">1M</button>
@@ -74,6 +68,7 @@
             <button data-years="10" class="tf-btn">10Y</button>
             <button data-years="ALL" class="tf-btn">Max</button>
             <button id="customSpanBtn" class="tf-btn tf-custom-btn">Custom ▾</button>
+            <button id="openChartSettingsBtn" class="tf-btn tf-cog-btn" title="Chart Settings">⚙️</button>
           </div>
         </div>
 
@@ -92,45 +87,6 @@
             <input id="customTimelineSlider" type="range" min="1" max="27" value="6" class="timeline-slider flex-1" />
             <span id="customTimelineReadout" class="timeline-readout">6 Years</span>
           </div>
-        </div>
-
-        <!-- Date Range Pill + Chart Style, Candle Duration & Zoom Controls -->
-        <div class="chart-controls-bar">
-          <span id="visibleRangeBadge" class="range-pill mono">Loading range...</span>
-          <div class="chart-controls">
-            <select id="chartStyle" class="ctrl-select" title="Chart Type">
-              <option value="candles">Candle</option>
-              <option value="heikin">Heikin-Ashi</option>
-              <option value="line">Line</option>
-              <option value="area">Area</option>
-            </select>
-            <select id="candleDuration" class="ctrl-select" title="Candle Duration">
-              <option value="auto" selected>Tick: Auto</option>
-              <option value="1d">Tick: 1 Day</option>
-              <option value="1wk">Tick: 1 Week</option>
-              <option value="1mo">Tick: 1 Month</option>
-            </select>
-            <button id="toggleLog" class="ctrl-btn">LOG</button>
-            <button id="toggleCompare" class="ctrl-btn">+Cmp SPY</button>
-            <div class="zoom-group">
-              <button id="zoomInBtn" class="ctrl-btn" title="Zoom In">+</button>
-              <button id="zoomOutBtn" class="ctrl-btn" title="Zoom Out">−</button>
-              <button id="resetZoomBtn" class="ctrl-btn" title="Reset Zoom & Pan">Reset</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Indicator Toggles & Pan/Zoom Hint -->
-        <div class="indicator-bar">
-          <div class="indicator-left">
-            <label class="ind-toggle"><input type="checkbox" id="chkAthLine" checked /> <span class="dot dot-ath"></span>ATH</label>
-            <label class="ind-toggle"><input type="checkbox" id="chkDrawdownLine" checked /> <span class="dot dot-dd"></span>ATH Drawdown</label>
-            <label class="ind-toggle"><input type="checkbox" id="chkSma50" checked /> <span class="dot dot-sma50"></span>SMA 50</label>
-            <label class="ind-toggle"><input type="checkbox" id="chkSma200" /> <span class="dot dot-sma200"></span>SMA 200</label>
-            <label class="ind-toggle"><input type="checkbox" id="chkVolume" checked /> <span class="dot dot-vol"></span>Volume</label>
-            <label class="ind-toggle"><input type="checkbox" id="chkRsiIntegrated" checked /> <span class="dot dot-rsi"></span>RSI (Bottom)</label>
-          </div>
-          <span class="pan-hint">Scroll / pinch to zoom • Drag left/right to pan</span>
         </div>
       </div>
     </main>
@@ -217,6 +173,57 @@
         </div>
       </div>
     </section>
+  </div>
+
+  <!-- Chart Settings Popup Modal (opened from ⚙️ cog icon) -->
+  <div id="chartSettingsModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="row-between">
+        <h3>Chart Settings</h3>
+        <button id="closeChartSettingsBtn" class="btn-ghost">✕</button>
+      </div>
+
+      <div class="modal-fields">
+        <div class="grid-2">
+          <label>Chart Style
+            <select id="chartStyle">
+              <option value="candles">Candle</option>
+              <option value="heikin">Heikin-Ashi</option>
+              <option value="line">Line</option>
+              <option value="area">Area</option>
+            </select>
+          </label>
+          <label>Candle Duration
+            <select id="candleDuration">
+              <option value="auto" selected>Tick: Auto</option>
+              <option value="1d">Tick: 1 Day</option>
+              <option value="1wk">Tick: 1 Week</option>
+              <option value="1mo">Tick: 1 Month</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="settings-toggles-row">
+          <button id="toggleLog" class="ctrl-btn flex-1">LOG Scale</button>
+          <button id="toggleCompare" class="ctrl-btn flex-1">+ Compare SPY</button>
+        </div>
+
+        <div class="settings-section-title">Overlays &amp; Indicators</div>
+        <div class="settings-check-grid">
+          <label class="ind-toggle"><input type="checkbox" id="chkAthLine" checked /> <span class="dot dot-ath"></span>ATH Line</label>
+          <label class="ind-toggle"><input type="checkbox" id="chkDrawdownLine" checked /> <span class="dot dot-dd"></span>ATH Drawdown</label>
+          <label class="ind-toggle"><input type="checkbox" id="chkSma50" checked /> <span class="dot dot-sma50"></span>SMA 50</label>
+          <label class="ind-toggle"><input type="checkbox" id="chkSma200" /> <span class="dot dot-sma200"></span>SMA 200</label>
+          <label class="ind-toggle"><input type="checkbox" id="chkVolume" checked /> <span class="dot dot-vol"></span>Volume</label>
+          <label class="ind-toggle"><input type="checkbox" id="chkRsiIntegrated" checked /> <span class="dot dot-rsi"></span>RSI (Bottom)</label>
+        </div>
+      </div>
+
+      <div class="row-between">
+        <button id="resetPanBtn" class="btn-ghost">Jump to Present</button>
+        <button id="doneChartSettingsBtn" class="btn-primary">Done</button>
+      </div>
+    </div>
   </div>
 
   <!-- Add Custom Asset Modal -->

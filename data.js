@@ -123,8 +123,8 @@ function formatDateLabel(unixSeconds, spanYears) {
   const d = new Date(unixSeconds * 1000);
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   if (spanYears <= 0.35) return `${months[d.getUTCMonth()]} ${d.getUTCDate()}`;
-  if (spanYears <= 2) return `${months[d.getUTCMonth()]} '${String(d.getUTCFullYear()).slice(-2)}`;
-  return `${d.getUTCFullYear()}`;
+  if (spanYears <= 7.5) return `${months[d.getUTCMonth()]} '${String(d.getUTCFullYear()).slice(-2)}`;
+  return `${months[d.getUTCMonth()]} '${String(d.getUTCFullYear()).slice(-2)}`;
 }
 
 window.PulseData = {

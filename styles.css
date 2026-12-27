@@ -330,16 +330,20 @@ button { font-family: inherit; cursor: pointer; }
 .btn-sm { padding: 5px 12px; }
 .flex-1 { flex: 1; min-width: 140px; max-width: 260px; }
 .tf-custom-btn { border-style: dashed; }
+.tf-cog-btn { padding: 5px 9px; font-size: 13px; }
+.settings-toggles-row { display: flex; gap: 8px; }
+.settings-section-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-top: 4px; }
+.settings-check-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; padding: 8px 10px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); }
 
-/* Large Interactive Chart Canvas */
+/* Large Borderless Edge-to-Edge Interactive Chart Canvas */
 .chart-stage {
   position: relative;
   width: 100%;
   height: 62vh;
   min-height: 430px;
   max-height: 680px;
-  padding: 10px 12px;
-  background: var(--surface);
+  padding: 0;
+  background: var(--bg);
   user-select: none;
   touch-action: pan-y;
 }
@@ -347,8 +351,8 @@ button { font-family: inherit; cursor: pointer; }
   width: 100%;
   height: 100%;
   background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border: none;
+  border-radius: 0;
   cursor: grab;
   display: block;
 }

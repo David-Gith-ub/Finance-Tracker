@@ -80,20 +80,7 @@ window.PulseChart = {
       this._resizeObserver.observe(svg);
     }
 
-    // 1. Mouse Wheel Zoom (anchored around cursor X position)
-    svg.addEventListener('wheel', (e) => {
-      if (!this._callbacks || !this._callbacks.onZoom) return;
-      e.preventDefault();
-      const rect = svg.getBoundingClientRect();
-      const { leftPad, rightAxisX } = this._lastDims;
-      const plotW = Math.max(1, rightAxisX - leftPad);
-      const relX = e.clientX - rect.left;
-      const anchorFrac = Math.min(1, Math.max(0, (relX - leftPad) / plotW));
-      const factor = e.deltaY < 0 ? 0.80 : 1.25;
-      this._callbacks.onZoom(factor, anchorFrac);
-    }, { passive: false });
-
-    // 2. Mouse Drag Pan (left/right through time)
+    // 1. Mouse Drag Pan (left/right through time — wheel & pinch zoom removed per user preference)
     svg.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
       this._dragState = { startClientX: e.clientX, lastClientX: e.clientX, moved: false };
@@ -121,7 +108,7 @@ window.PulseChart = {
       }
     });
 
-    // 3. Touch Pan (1 finger with strict directional axis lock so vertical page scrolling NEVER accidentally pans the chart) & Pinch Zoom (2 fingers)
+    // 2. Touch Pan (1 finger with strict directional axis lock so vertical page scrolling never accidentally pans the chart)
     svg.addEventListener('touchstart', (e) => {
       if (e.touches.length === 1) {
         const t = e.touches[0];
@@ -132,10 +119,8 @@ window.PulseChart = {
           moved: false,
           axisLock: null // 'h' = horizontal chart pan, 'v' = vertical page scroll
         };
-        this._pinchDist = null;
-      } else if (e.touches.length === 2) {
+      } else {
         this._dragState = null;
-        this._pinchDist = Math.abs(e.touches[0].clientX - e.touches[1].clientX);
       }
     }, { passive: true });
 
@@ -168,41 +153,30 @@ window.PulseChart = {
           this._dragState.lastClientX = t.clientX;
           this._dragState.moved = true;
         }
-      } else if (e.touches.length === 2 && this._pinchDist && this._callbacks?.onZoom) {
-        e.preventDefault();
-        const newDist = Math.abs(e.touches[0].clientX - e.touches[1].clientX);
-        if (newDist > 10) {
-          const factor = this._pinchDist / newDist;
-          this._callbacks.onZoom(Math.min(1.3, Math.max(0.75, factor)), 0.5);
-          this._pinchDist = newDist;
-        }
       }
     }, { passive: false });
 
     svg.addEventListener('touchend', () => {
       this._dragState = null;
-      this._pinchDist = null;
     });
   },
 
-  render(svg, tooltipEl, periodGainEl, asset, rawCandles, options) {
-    this._lastRenderArgs = { svg, tooltipEl, periodGainEl, asset, rawCandles, options };
+  render(svg, tooltipEl, asset, rawCandles, options) {
+    this._lastRenderArgs = { svg, tooltipEl, asset, rawCandles, options };
     if (!rawCandles || rawCandles.length < 2) {
       this.renderLoading(svg, asset.symbol);
-      if (periodGainEl) periodGainEl.textContent = '';
-      return;
+      return null;
     }
 
-    // 1:1 Native pixel viewBox — eliminates all vertical/horizontal text squishing!
+    // 1:1 Native pixel viewBox — full edge-to-edge width with floating Y-axis numbers (no hard block!)
     const { W, H } = this.getSvgDims(svg);
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
 
     const candles = options.style === 'heikin' ? this.computeHeikinAshi(rawCandles) : rawCandles;
-    const leftPad = 8;
-    const axisWidth = W < 440 ? 48 : 58;
-    const rightAxisX = W - axisWidth;
+    const leftPad = 4;
+    const rightAxisX = W - 4; // Full edge-to-edge graph!
     const priceTop = 24;
-    const xAxisH = 22;
+    const xAxisH = 24;
     const rsiHeight = options.showRsi ? Math.min(92, Math.max(66, Math.round(H * 0.21))) : 0;
     const rsiGap = options.showRsi ? 12 : 0;
     const priceBottom = H - xAxisH - rsiHeight - rsiGap;
@@ -210,17 +184,6 @@ window.PulseChart = {
     const rsiBottom = H - xAxisH;
 
     this._lastDims = { W, H, leftPad, rightAxisX };
-
-    // Period Gain/Loss header (just like My Stocks Portfolio!)
-    if (periodGainEl) {
-      const firstClose = candles[0].close;
-      const lastClose = candles[candles.length - 1].close;
-      const diff = lastClose - firstClose;
-      const pct = firstClose ? (diff / firstClose) * 100 : 0;
-      const sign = diff >= 0 ? '+' : '';
-      periodGainEl.textContent = `${sign}${diff.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${sign}${pct.toFixed(2)}%)`;
-      periodGainEl.className = `period-gain mono ${diff >= 0 ? 'up' : 'down'}`;
-    }
 
     const allHighs = candles.map(c => c.high);
     const allLows = candles.map(c => c.low);
@@ -303,13 +266,13 @@ window.PulseChart = {
 
     let out = '';
 
-    // 1. Clean Round Price Gridlines & Right Y-Axis
+    // 1. Clean Edge-to-Edge Price Gridlines & Floating Right Y-Axis Numbers (no hard wall/block!)
     const yTicks = this.niceTicks(minVal, maxVal, H < 360 ? 4 : 5);
     yTicks.forEach(val => {
       const y = mapY(val);
       if (y < priceTop - 4 || y > priceBottom + 2) return;
-      out += `<line x1="0" y1="${y}" x2="${rightAxisX}" y2="${y}" stroke="var(--border)" stroke-width="0.7" opacity="0.45"/>`;
-      out += `<text x="${rightAxisX + 6}" y="${y + 4}" fill="var(--muted)" font-size="12" font-family="system-ui, -apple-system, sans-serif">${this.formatPriceTick(val)}</text>`;
+      out += `<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="var(--border)" stroke-width="0.7" opacity="0.4"/>`;
+      out += `<text x="${W - 6}" y="${y - 4}" text-anchor="end" fill="var(--muted)" font-size="11" font-family="system-ui, -apple-system, sans-serif" style="paint-order:stroke;stroke:var(--bg);stroke-width:3px;">${this.formatPriceTick(val)}</text>`;
     });
 
     // 2. Subtle Volume Histogram at bottom of price pane (MyStocks style)
@@ -325,17 +288,21 @@ window.PulseChart = {
       });
     }
 
-    // 3. Clean Non-Overlapping X-Axis Date Labels
-    const maxLabels = Math.max(3, Math.floor(plotW / 84));
-    const labelStep = Math.max(1, Math.ceil((candles.length - 1) / maxLabels));
-    for (let i = 0; i < candles.length; i += labelStep) {
-      const x = getX(i);
-      if (x < 28 || x > rightAxisX - 28) continue;
-      out += `<text x="${x}" y="${H - 5}" text-anchor="middle" fill="var(--muted)" font-size="11" font-family="system-ui, -apple-system, sans-serif">${candles[i].label}</text>`;
+    // 3. Richer, Dynamic Non-Overlapping X-Axis Dates (month + year, evenly spaced across full width)
+    const targetLabels = Math.max(4, Math.min(8, Math.floor(W / 74)));
+    let lastLabelRightX = -999;
+    for (let k = 0; k < targetLabels; k++) {
+      const idx = Math.min(candles.length - 1, Math.round((k / Math.max(1, targetLabels - 1)) * (candles.length - 1)));
+      const x = getX(idx);
+      const lbl = candles[idx].label;
+      const anchor = k === 0 ? 'start' : (k === targetLabels - 1 ? 'end' : 'middle');
+      const clampedX = k === 0 ? Math.max(6, x) : (k === targetLabels - 1 ? Math.min(W - 6, x) : x);
+      const approxLeft = anchor === 'start' ? clampedX : (anchor === 'end' ? clampedX - 48 : clampedX - 24);
+      if (approxLeft > lastLabelRightX + 8) {
+        out += `<text x="${clampedX}" y="${H - 6}" text-anchor="${anchor}" fill="var(--muted)" font-size="11" font-family="system-ui, -apple-system, sans-serif">${lbl}</text>`;
+        lastLabelRightX = approxLeft + 48;
+      }
     }
-
-    // Subtle right axis divider
-    out += `<line x1="${rightAxisX}" y1="0" x2="${rightAxisX}" y2="${H - xAxisH}" stroke="var(--border)" stroke-width="0.8" opacity="0.6"/>`;
 
     // 4. Significant ATH Dotted Orange Lines (all deep-drawdown ATHs get a dotted line; ONLY the highest ATH in the visible area gets the price label)
     if (options.showAth && sigRegimes.length) {
@@ -467,14 +434,14 @@ window.PulseChart = {
       const y50 = mapRsiY(50);
       const y30 = mapRsiY(30);
 
-      out += `<rect x="0" y="${y70}" width="${rightAxisX}" height="${y30 - y70}" fill="var(--primary)" opacity="0.07"/>`;
-      out += `<line x1="0" y1="${y70}" x2="${rightAxisX}" y2="${y70}" stroke="var(--muted)" stroke-width="0.8" opacity="0.28"/>`;
-      out += `<line x1="0" y1="${y30}" x2="${rightAxisX}" y2="${y30}" stroke="var(--muted)" stroke-width="0.8" opacity="0.28"/>`;
+      out += `<rect x="0" y="${y70}" width="${W}" height="${y30 - y70}" fill="var(--primary)" opacity="0.07"/>`;
+      out += `<line x1="0" y1="${y70}" x2="${W}" y2="${y70}" stroke="var(--muted)" stroke-width="0.8" opacity="0.28"/>`;
+      out += `<line x1="0" y1="${y30}" x2="${W}" y2="${y30}" stroke="var(--muted)" stroke-width="0.8" opacity="0.28"/>`;
 
       out += `<text x="8" y="${rsiTop + 10}" fill="var(--primary)" font-size="11" font-weight="600" font-family="system-ui, sans-serif">RSI(14)</text>`;
-      out += `<text x="${rightAxisX + 6}" y="${y70 + 4}" fill="var(--muted)" font-size="10" font-family="system-ui, sans-serif">70</text>`;
-      out += `<text x="${rightAxisX + 6}" y="${y50 + 4}" fill="var(--muted)" font-size="10" font-family="system-ui, sans-serif">50</text>`;
-      out += `<text x="${rightAxisX + 6}" y="${y30 + 4}" fill="var(--muted)" font-size="10" font-family="system-ui, sans-serif">30</text>`;
+      out += `<text x="${W - 6}" y="${y70 - 2}" text-anchor="end" fill="var(--muted)" font-size="10" font-family="system-ui, sans-serif" style="paint-order:stroke;stroke:var(--bg);stroke-width:3px;">70</text>`;
+      out += `<text x="${W - 6}" y="${y50 + 3}" text-anchor="end" fill="var(--muted)" font-size="10" font-family="system-ui, sans-serif" style="paint-order:stroke;stroke:var(--bg);stroke-width:3px;">50</text>`;
+      out += `<text x="${W - 6}" y="${y30 + 9}" text-anchor="end" fill="var(--muted)" font-size="10" font-family="system-ui, sans-serif" style="paint-order:stroke;stroke:var(--bg);stroke-width:3px;">30</text>`;
 
       const rsiPts = candles
         .map((c, i) => (c.rsi != null) ? `${getX(i)},${mapRsiY(c.rsi)}` : null)
@@ -499,7 +466,7 @@ window.PulseChart = {
         this._selectedDdKey = (this._selectedDdKey === key) ? null : key;
         if (this._lastRenderArgs) {
           const a = this._lastRenderArgs;
-          this.render(a.svg, a.tooltipEl, a.periodGainEl, a.asset, a.rawCandles, a.options);
+          this.render(a.svg, a.tooltipEl, a.asset, a.rawCandles, a.options);
         }
       });
     });

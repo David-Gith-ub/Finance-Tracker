@@ -54,14 +54,10 @@
     slider.max = Math.max(2, a.maxYears);
 
     const readoutEl = document.getElementById('customTimelineReadout');
-    const rangeBadge = document.getElementById('visibleRangeBadge');
-
     if (state.viewStartT && state.viewEndT) {
       const spanSec = state.viewEndT - state.viewStartT;
       const spanDays = Math.max(1, Math.round(spanSec / SEC_DAY));
       const spanYears = spanSec / SEC_YEAR;
-      rangeBadge.textContent = `${formatShortDate(state.viewStartT)} – ${formatShortDate(state.viewEndT)}`;
-
       if (spanDays < 60) {
         readoutEl.textContent = `${spanDays} Days`;
       } else if (spanYears < 1) {
@@ -71,64 +67,14 @@
       } else {
         readoutEl.textContent = `${spanYears.toFixed(spanYears < 3 ? 1 : 0)} Yrs`;
       }
-    } else {
-      rangeBadge.textContent = 'Loading range...';
     }
   }
 
   function clearActiveTfButtons() {
-    document.querySelectorAll('#timeframes .tf-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('#timeframes .tf-btn[data-years], #customSpanBtn').forEach(b => b.classList.remove('active'));
   }
 
-  function ensureIntervalLoaded(asset, interval) {
-    const key = `${asset.symbol}_${interval}`;
-    if (window.PulseData.historyCache[key] || state.fetchPending[key]) return;
-    state.fetchPending[key] = true;
-    window.PulseData.fetchHistory(asset, interval).then(() => {
-      state.fetchPending[key] = false;
-      renderMain();
-    });
-  }
-
-  // Seamless Zoom (anchored around cursor fraction 0..1)
-  function handleZoom(factor, anchorFrac = 0.5) {
-    const a = getActiveAsset();
-    const bounds = window.PulseData.getFullTimeBounds(a);
-    if (!bounds) return;
-    if (!state.viewStartT || !state.viewEndT) setViewportFromYears(state.years);
-
-    const curSpan = state.viewEndT - state.viewStartT;
-    const maxSpan = Math.max(14 * SEC_DAY, bounds.maxT - bounds.minT);
-    const minSpan = 14 * SEC_DAY;
-
-    const nextSpan = Math.min(maxSpan, Math.max(minSpan, curSpan * factor));
-    const anchorT = state.viewStartT + anchorFrac * curSpan;
-
-    let newStart = anchorT - anchorFrac * nextSpan;
-    let newEnd = newStart + nextSpan;
-
-    if (newEnd > bounds.maxT) {
-      newEnd = bounds.maxT;
-      newStart = Math.max(bounds.minT, newEnd - nextSpan);
-    }
-    if (newStart < bounds.minT) {
-      newStart = bounds.minT;
-      newEnd = Math.min(bounds.maxT, newStart + nextSpan);
-    }
-
-    state.viewStartT = newStart;
-    state.viewEndT = newEnd;
-    state.years = (newEnd - newStart) / SEC_YEAR;
-    clearActiveTfButtons();
-    updateTimelineReadout();
-
-    // Auto-fetch the right candle resolution when zooming!
-    const targetInt = window.PulseData.resolveInterval(state.years, state.candleDuration);
-    ensureIntervalLoaded(a, targetInt);
-    renderMain();
-  }
-
-  // Seamless Pan Left / Right
+  // Seamless Pan Left / Right (pinch/wheel zoom removed; timeframe buttons control span)
   function handlePan(fracDelta) {
     const a = getActiveAsset();
     const bounds = window.PulseData.getFullTimeBounds(a);
@@ -152,7 +98,6 @@
 
     state.viewStartT = newStart;
     state.viewEndT = newEnd;
-    clearActiveTfButtons();
     updateTimelineReadout();
     renderMain();
   }
@@ -214,10 +159,6 @@
     document.getElementById('mainName').textContent = a.name;
     document.getElementById('mainType').textContent = a.type;
     document.getElementById('mainPrice').textContent = '$' + a.price.toLocaleString(undefined, { maximumFractionDigits: 2 });
-
-    const chgEl = document.getElementById('mainChange');
-    chgEl.textContent = `${a.change >= 0 ? '+' : ''}${a.change}%`;
-    chgEl.className = `price-change ${a.change >= 0 ? 'up' : 'down'}`;
     document.getElementById('mainAthDist').textContent = `${pctAth}% ATH`;
 
     // Lower Right Stats Panel
@@ -232,7 +173,7 @@
       `<div class="stat-row"><span>${k}</span><strong class="mono ${cls}">${v}</strong></div>`
     ).join('');
 
-    // Draw 1:1 Native Crisp Chart
+    // Draw 1:1 Native Crisp Chart & Update Live Visible-Window % Change
     const svg = document.getElementById('unifiedChartSvg');
     const bounds = window.PulseData.getFullTimeBounds(a);
     if (bounds && (!state.viewStartT || !state.viewEndT)) {
@@ -244,6 +185,17 @@
       ? window.PulseData.getVisibleWindow(a, state.viewStartT, state.viewEndT, state.candleDuration)
       : null;
 
+    // Update the purple-highlighted % figure LIVE to match the currently visible chart range!
+    const chgEl = document.getElementById('mainChange');
+    let displayPct = a.change;
+    if (win && win.candles && win.candles.length >= 2) {
+      const firstC = win.candles[0].close;
+      const lastC = win.candles[win.candles.length - 1].close;
+      if (firstC > 0) displayPct = ((lastC - firstC) / firstC) * 100;
+    }
+    chgEl.textContent = `${displayPct >= 0 ? '+' : ''}${displayPct.toFixed(2)}%`;
+    chgEl.className = `price-change ${displayPct >= 0 ? 'up' : 'down'}`;
+
     const spyAsset = window.PulseData.assets.find(x => x.symbol === 'SPY');
     const cmpWin = (state.showCompare && spyAsset && state.viewStartT && state.viewEndT)
       ? window.PulseData.getVisibleWindow(spyAsset, state.viewStartT, state.viewEndT, state.candleDuration)
@@ -252,7 +204,6 @@
     window.PulseChart.render(
       svg,
       document.getElementById('chartTooltip'),
-      document.getElementById('periodGainBanner'),
       a,
       win ? win.candles : null,
       {
@@ -306,23 +257,25 @@
     await loadAssetHistory(a, true);
   }
 
-  // Bind Interactive Zoom, Pan & 1:1 Resize Re-render
+  // Bind Interactive Left/Right Pan & 1:1 Resize Re-render (no wheel/pinch zoom)
   window.PulseChart.bindInteractions(document.getElementById('unifiedChartSvg'), {
-    onZoom: handleZoom,
     onPan: handlePan,
     onResize: () => renderMain()
   });
 
-  // Zoom +/-/Reset buttons
-  document.getElementById('zoomInBtn').onclick = () => handleZoom(0.70, 0.5);
-  document.getElementById('zoomOutBtn').onclick = () => handleZoom(1.40, 0.5);
-  document.getElementById('resetZoomBtn').onclick = () => {
-    setViewportFromYears(5);
-    clearActiveTfButtons();
-    const btn5y = document.querySelector('.tf-btn[data-years="5"]');
-    if (btn5y) btn5y.classList.add('active');
+  // Chart Settings Cog Popup Modal
+  const settingsModal = document.getElementById('chartSettingsModal');
+  document.getElementById('openChartSettingsBtn').onclick = () => settingsModal.classList.remove('hidden');
+  document.getElementById('closeChartSettingsBtn').onclick = () => settingsModal.classList.add('hidden');
+  document.getElementById('doneChartSettingsBtn').onclick = () => settingsModal.classList.add('hidden');
+  settingsModal.addEventListener('click', (e) => {
+    if (e.target === settingsModal) settingsModal.classList.add('hidden');
+  });
+  document.getElementById('resetPanBtn').onclick = () => {
+    setViewportFromYears(state.years);
     updateTimelineReadout();
     renderMain();
+    settingsModal.classList.add('hidden');
   };
 
   // Candle Duration Selector (Auto / 1 Day / 1 Week / 1 Month)
