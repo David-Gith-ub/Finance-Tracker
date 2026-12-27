@@ -136,6 +136,7 @@
       .forEach(a => {
         const btn = document.createElement('button');
         btn.className = `quick-chip ${a.symbol === state.activeSymbol ? 'active' : ''}`;
+        btn.dataset.symbol = a.symbol;
         btn.innerHTML = `
           <strong class="mono">${a.symbol}</strong>
           <span class="mono">$${a.price.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
@@ -589,39 +590,20 @@
     }
   };
 
-  // Long-Press (~650ms) Drag-to-Reorder on the Horizontal Options Strip (saved to localStorage)
-  (function initOptionsStripReorder() {
-    const ORDER_KEY = 'pulseath_opts_order_v1';
-    const strip = document.getElementById('chartOptionsStrip');
+  // Reusable Long-Press (~650ms) Drag-to-Reorder for Horizontal Strips (Options Strip + Top Ticker Strip)
+  function enableStripReorder(strip, itemSelector, idAttr, onOrderSaved) {
     if (!strip) return;
-
-    // Restore saved button order
-    try {
-      const saved = JSON.parse(localStorage.getItem(ORDER_KEY) || 'null');
-      if (Array.isArray(saved) && saved.length) {
-        saved.forEach(id => {
-          const el = strip.querySelector(`[data-opt-id="${id}"]`);
-          if (el) strip.appendChild(el);
-        });
-      }
-    } catch (_) {}
-
     let holdTimer = null;
     let dragItem = null;
     let startX = 0;
     let startY = 0;
     let suppressNextClick = false;
 
-    const getDirectItem = (target) => target.closest('#chartOptionsStrip > [data-opt-id]');
-
-    const saveOrder = () => {
-      const order = Array.from(strip.children).map(el => el.dataset.optId).filter(Boolean);
-      try { localStorage.setItem(ORDER_KEY, JSON.stringify(order)); } catch (_) {}
-    };
+    const getDirectItem = (target) => target.closest(itemSelector);
 
     const startHold = (e, clientX, clientY) => {
       const item = getDirectItem(e.target);
-      if (!item) return;
+      if (!item || item.parentElement !== strip) return;
       startX = clientX;
       startY = clientY;
       clearTimeout(holdTimer);
@@ -644,12 +626,10 @@
       }
       e.preventDefault();
 
-      // Gentle edge auto-scroll inside strip
       const sRect = strip.getBoundingClientRect();
       if (clientX < sRect.left + 36) strip.scrollLeft -= 10;
       else if (clientX > sRect.right - 36) strip.scrollLeft += 10;
 
-      // Live-swap left/right past sibling midpoints
       const siblings = Array.from(strip.children).filter(el => el !== dragItem);
       for (const sib of siblings) {
         const r = sib.getBoundingClientRect();
@@ -671,12 +651,12 @@
         dragItem.classList.remove('reordering');
         strip.classList.remove('reorder-active');
         dragItem = null;
-        saveOrder();
+        const order = Array.from(strip.children).map(el => el.getAttribute(idAttr)).filter(Boolean);
+        onOrderSaved(order);
         setTimeout(() => { suppressNextClick = false; }, 120);
       }
     };
 
-    // Touch events (mobile)
     strip.addEventListener('touchstart', (e) => {
       if (e.touches.length === 1) startHold(e, e.touches[0].clientX, e.touches[0].clientY);
     }, { passive: true });
@@ -686,14 +666,12 @@
     strip.addEventListener('touchend', endDrag);
     strip.addEventListener('touchcancel', endDrag);
 
-    // Mouse events (desktop)
     strip.addEventListener('mousedown', (e) => {
       if (e.button === 0) startHold(e, e.clientX, e.clientY);
     });
     window.addEventListener('mousemove', (e) => moveDrag(e, e.clientX, e.clientY));
     window.addEventListener('mouseup', endDrag);
 
-    // Prevent accidental toggle/dropdown when releasing a long-press drag
     strip.addEventListener('click', (e) => {
       if (suppressNextClick) {
         e.preventDefault();
@@ -701,7 +679,37 @@
         suppressNextClick = false;
       }
     }, true);
+  }
+
+  // 1. Options Strip Reorder
+  (function initOptionsStripReorder() {
+    const ORDER_KEY = 'pulseath_opts_order_v1';
+    const strip = document.getElementById('chartOptionsStrip');
+    if (!strip) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem(ORDER_KEY) || 'null');
+      if (Array.isArray(saved) && saved.length) {
+        saved.forEach(id => {
+          const el = strip.querySelector(`[data-opt-id="${id}"]`);
+          if (el) strip.appendChild(el);
+        });
+      }
+    } catch (_) {}
+    enableStripReorder(strip, '#chartOptionsStrip > [data-opt-id]', 'data-opt-id', (order) => {
+      try { localStorage.setItem(ORDER_KEY, JSON.stringify(order)); } catch (_) {}
+    });
   })();
+
+  // 2. Top Horizontal Ticker Strip Reorder (also syncs & persists Watchlist order!)
+  enableStripReorder(
+    document.getElementById('quickTickerStrip'),
+    '#quickTickerStrip > .quick-chip',
+    'data-symbol',
+    (symbolOrder) => {
+      window.PulseData.reorderAssets(symbolOrder);
+      renderWatchlist();
+    }
+  );
 
   // Initial Load
   applyTheme();

@@ -141,7 +141,34 @@ window.PulseData = {
     saved.forEach(custom => {
       if (!merged.some(m => m.symbol === custom.symbol)) merged.push(custom);
     });
+    // Restore user's custom drag-reordered ticker sequence
+    try {
+      const savedOrder = JSON.parse(localStorage.getItem('pulseath_ticker_order_v1') || 'null');
+      if (Array.isArray(savedOrder) && savedOrder.length) {
+        merged.sort((a, b) => {
+          const ia = savedOrder.indexOf(a.symbol);
+          const ib = savedOrder.indexOf(b.symbol);
+          if (ia === -1 && ib === -1) return 0;
+          if (ia === -1) return 1;
+          if (ib === -1) return -1;
+          return ia - ib;
+        });
+      }
+    } catch (_) {}
     this.assets = merged;
+  },
+
+  reorderAssets(symbolOrder) {
+    if (!Array.isArray(symbolOrder) || !symbolOrder.length) return;
+    this.assets.sort((a, b) => {
+      const ia = symbolOrder.indexOf(a.symbol);
+      const ib = symbolOrder.indexOf(b.symbol);
+      if (ia === -1 && ib === -1) return 0;
+      if (ia === -1) return 1;
+      if (ib === -1) return -1;
+      return ia - ib;
+    });
+    try { localStorage.setItem('pulseath_ticker_order_v1', JSON.stringify(this.assets.map(a => a.symbol))); } catch (_) {}
   },
 
   addAsset({ symbol, name, type, price, ath }) {

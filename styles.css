@@ -408,7 +408,8 @@ button { font-family: inherit; cursor: pointer; }
 .opt-btn.active { background: var(--surface-2); border-color: var(--primary); color: var(--primary); }
 .opt-pill input[type="checkbox"] { display: none; }
 .opt-pill:has(input:checked) { background: var(--surface-2); border-color: var(--primary); color: var(--text); }
-.options-strip .reordering {
+.options-strip .reordering,
+.quick-strip .reordering {
   transform: scale(1.08);
   border-color: var(--primary) !important;
   box-shadow: 0 0 0 2px var(--primary), 0 4px 12px rgba(0, 0, 0, 0.45);
@@ -416,7 +417,8 @@ button { font-family: inherit; cursor: pointer; }
   cursor: grabbing;
   opacity: 0.96;
 }
-.options-strip.reorder-active {
+.options-strip.reorder-active,
+.quick-strip.reorder-active {
   touch-action: none;
 }
 
