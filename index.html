@@ -11,17 +11,15 @@
     <!-- Top App Bar -->
     <header class="topbar">
       <div class="topbar-left">
-        <span class="live-dot" id="liveDot" title="Live data status"></span>
+        <span class="live-dot" id="liveDot" title="Live market data"></span>
         <span class="brand">PulseATH</span>
-        <span class="status-pill" id="dataModeBadge">LOADING</span>
       </div>
 
       <div class="topbar-search">
-        <input id="searchInput" type="text" placeholder="Search watchlist (NVDA, SPY, XAU, BTC)..." autocomplete="off" />
+        <input id="searchInput" type="search" placeholder="Search ticker (NVDA, SPY, BTC)..." autocomplete="off" />
       </div>
 
       <div class="topbar-actions">
-        <button id="themeToggleBtn" class="btn-ghost" title="Toggle Dark / Light Theme">☀️</button>
         <button id="alertsBellBtn" class="btn-ghost" title="Jump to Alerts">
           🔔 <span id="alertBadge" class="badge-count">2</span>
         </button>
@@ -211,6 +209,10 @@
         <div class="settings-toggles-row">
           <button id="toggleLog" class="ctrl-btn flex-1">LOG Scale</button>
           <button id="toggleCompare" class="ctrl-btn flex-1">+ Compare SPY</button>
+        </div>
+
+        <div class="settings-toggles-row">
+          <button id="themeToggleBtn" class="ctrl-btn w-full">☀️ Switch to Light Mode</button>
         </div>
 
         <div class="settings-section-title">Overlays &amp; Indicators</div>

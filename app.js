@@ -21,7 +21,8 @@
 
   function applyTheme() {
     document.documentElement.setAttribute('data-theme', state.theme);
-    document.getElementById('themeToggleBtn').textContent = state.theme === 'dark' ? '☀️' : '🌙';
+    const btn = document.getElementById('themeToggleBtn');
+    if (btn) btn.textContent = state.theme === 'dark' ? '☀️ Switch to Light Mode' : '🌙 Switch to Dark Mode';
     try { localStorage.setItem('pulseath_theme', state.theme); } catch (_) {}
   }
 
@@ -105,19 +106,22 @@
   }
 
   function renderQuickStrip() {
+    const q = document.getElementById('searchInput').value.trim().toLowerCase();
     const strip = document.getElementById('quickTickerStrip');
     strip.innerHTML = '';
-    window.PulseData.assets.forEach(a => {
-      const btn = document.createElement('button');
-      btn.className = `quick-chip ${a.symbol === state.activeSymbol ? 'active' : ''}`;
-      btn.innerHTML = `
-        <strong class="mono">${a.symbol}</strong>
-        <span class="mono">$${a.price.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
-        <span class="mono ${a.change >= 0 ? 'up' : 'down'}">${a.change >= 0 ? '+' : ''}${a.change}%</span>
-      `;
-      btn.onclick = () => selectAsset(a.symbol);
-      strip.appendChild(btn);
-    });
+    window.PulseData.assets
+      .filter(a => !q || a.symbol.toLowerCase().includes(q) || a.name.toLowerCase().includes(q))
+      .forEach(a => {
+        const btn = document.createElement('button');
+        btn.className = `quick-chip ${a.symbol === state.activeSymbol ? 'active' : ''}`;
+        btn.innerHTML = `
+          <strong class="mono">${a.symbol}</strong>
+          <span class="mono">$${a.price.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+          <span class="mono ${a.change >= 0 ? 'up' : 'down'}">${a.change >= 0 ? '+' : ''}${a.change}%</span>
+        `;
+        btn.onclick = () => selectAsset(a.symbol);
+        strip.appendChild(btn);
+      });
   }
 
   function renderWatchlist() {
@@ -158,7 +162,6 @@
     const pctAth = a.ath ? (((a.price - a.ath) / a.ath) * 100).toFixed(1) : '0.0';
     const recov = (a.price && a.ath > a.price) ? (((a.ath - a.price) / a.price) * 100).toFixed(1) : '0.0';
 
-    document.getElementById('dataModeBadge').textContent = window.PulseData.liveMode;
     document.getElementById('mainSymbol').textContent = a.symbol;
     document.getElementById('mainName').textContent = a.name;
     document.getElementById('mainType').textContent = a.type;
@@ -416,7 +419,23 @@
     if (state.showCompare) await loadAssetHistory(getActiveAsset(), false);
     else renderMain();
   };
-  document.getElementById('searchInput').oninput = renderWatchlist;
+  const searchInputEl = document.getElementById('searchInput');
+  searchInputEl.oninput = () => {
+    renderQuickStrip();
+    renderWatchlist();
+  };
+  searchInputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      const q = searchInputEl.value.trim().toLowerCase();
+      if (!q) return;
+      const match = window.PulseData.assets.find(a => a.symbol.toLowerCase() === q)
+        || window.PulseData.assets.find(a => a.symbol.toLowerCase().includes(q) || a.name.toLowerCase().includes(q));
+      if (match) {
+        selectAsset(match.symbol);
+        searchInputEl.blur();
+      }
+    }
+  });
 
   // Watchlist Modal (opened from ☰ List button on left of top ticker strip)
   const watchlistModal = document.getElementById('watchlistModal');

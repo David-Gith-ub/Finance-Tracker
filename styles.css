@@ -93,17 +93,18 @@ html, body {
   font-weight: 600;
 }
 
-.topbar-search { flex: 1; max-width: 340px; }
+.topbar-search { flex: 1 1 160px; min-width: 130px; max-width: 460px; }
 .topbar-search input {
   width: 100%;
-  padding: 6px 10px;
-  border-radius: 6px;
+  padding: 7px 11px;
+  border-radius: 7px;
   border: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--surface-2);
   color: var(--text);
-  font-size: 12px;
+  font-size: 13px;
   outline: none;
 }
+.topbar-search input::placeholder { color: var(--muted); }
 .topbar-search input:focus { border-color: var(--primary); }
 .topbar-actions { display: flex; align-items: center; gap: 6px; }
 
