@@ -6,8 +6,13 @@
   const SEC_DAY = 86400;
   const SEC_YEAR = 365.25 * SEC_DAY;
 
+  const savedActiveSym = localStorage.getItem('pulseath_active_symbol_v1');
+  const initialSymbol = (savedActiveSym && window.PulseData.assets.some(a => a.symbol === savedActiveSym))
+    ? savedActiveSym
+    : (window.PulseData.assets[0]?.symbol || 'MSFT');
+
   const state = {
-    activeSymbol: 'MSFT',
+    activeSymbol: initialSymbol,
     filterType: 'ALL',
     years: 5,
     candleDuration: 'auto', // 'auto' | '1d' | '1wk' | '1mo'
@@ -277,6 +282,7 @@
 
   async function selectAsset(symbol) {
     state.activeSymbol = symbol;
+    try { localStorage.setItem('pulseath_active_symbol_v1', symbol); } catch (_) {}
     state.recentSymbols = [symbol, ...state.recentSymbols.filter(s => s !== symbol)].slice(0, 6);
     try { localStorage.setItem('pulseath_recent_v1', JSON.stringify(state.recentSymbols)); } catch (_) {}
     state.viewStartT = null;
