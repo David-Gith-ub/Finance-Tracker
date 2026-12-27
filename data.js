@@ -291,34 +291,35 @@ window.PulseData = {
     return '1mo';
   },
 
-  // Return full available timestamp bounds [minT, maxT] across all loaded intervals
-  getFullTimeBounds(asset) {
-    const entries = ['1mo', '1wk', '1d'].map(k => this.historyCache[`${asset.symbol}_${k}`]).filter(e => e && e.candles.length);
+  // Return available timestamp bounds [minT, maxT] for the active candle interval so scrolling left stays consistent
+  getFullTimeBounds(asset, preferredInterval = null) {
+    if (preferredInterval) {
+      const exact = this.historyCache[`${asset.symbol}_${preferredInterval}`];
+      if (exact && exact.candles.length > 3) {
+        return { minT: exact.candles[0].t, maxT: exact.candles[exact.candles.length - 1].t };
+      }
+    }
+    const entries = ['1wk', '1mo', '1d'].map(k => this.historyCache[`${asset.symbol}_${k}`]).filter(e => e && e.candles.length);
     if (!entries.length) return null;
     const minT = Math.min(...entries.map(e => e.candles[0].t));
     const maxT = Math.max(...entries.map(e => e.candles[e.candles.length - 1].t));
     return { minT, maxT };
   },
 
-  // Get crisp high-resolution candles for [startT, endT] respecting user's candle duration ('auto' | '1d' | '1wk' | '1mo')
+  // Get crisp high-resolution candles for [startT, endT] keeping consistent candle duration while scrolling left/right
   getVisibleWindow(asset, startT, endT, candleDuration = 'auto') {
     const spanYears = Math.max(0.02, (endT - startT) / (365.25 * 86400));
     const preferred = this.resolveInterval(spanYears, candleDuration);
 
+    // Always prefer the exact resolved interval so scrolling left NEVER downgrades 1wk -> 1mo or 1d -> 1wk!
     const order = preferred === '1d' ? ['1d', '1wk', '1mo'] : (preferred === '1wk' ? ['1wk', '1mo', '1d'] : ['1mo', '1wk', '1d']);
     let entry = null;
     for (const k of order) {
       const cand = this.historyCache[`${asset.symbol}_${k}`];
       if (cand && cand.candles.length > 3) {
-        // If user explicitly chose a candle interval, use it; if auto, ensure it roughly covers startT
-        if (candleDuration !== 'auto' || cand.candles[0].t <= startT + 45 * 86400 || k === '1mo') {
-          entry = cand;
-          break;
-        }
+        entry = cand;
+        break;
       }
-    }
-    if (!entry) {
-      entry = order.map(k => this.historyCache[`${asset.symbol}_${k}`]).find(Boolean);
     }
     if (!entry || !entry.candles.length) return null;
 

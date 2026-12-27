@@ -37,7 +37,8 @@
 
   function setViewportFromYears(years) {
     const a = getActiveAsset();
-    const bounds = window.PulseData.getFullTimeBounds(a);
+    const prefInt = window.PulseData.resolveInterval(years, state.candleDuration);
+    const bounds = window.PulseData.getFullTimeBounds(a, prefInt);
     state.years = years;
     if (!bounds) {
       state.viewStartT = null;
@@ -74,10 +75,11 @@
     document.querySelectorAll('#timeframes .tf-btn[data-years], #customSpanBtn').forEach(b => b.classList.remove('active'));
   }
 
-  // Seamless Pan Left / Right (pinch/wheel zoom removed; timeframe buttons control span)
+  // Seamless Pan Left / Right (keeps exact same candle interval & width across full history)
   function handlePan(fracDelta) {
     const a = getActiveAsset();
-    const bounds = window.PulseData.getFullTimeBounds(a);
+    const prefInt = window.PulseData.resolveInterval(state.years, state.candleDuration);
+    const bounds = window.PulseData.getFullTimeBounds(a, prefInt);
     if (!bounds) return;
     if (!state.viewStartT || !state.viewEndT) setViewportFromYears(state.years);
 

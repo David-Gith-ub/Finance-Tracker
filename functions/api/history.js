@@ -18,10 +18,22 @@ export async function onRequestGet(context) {
 
   const hosts = ['query1.finance.yahoo.com', 'query2.finance.yahoo.com'];
   let raw = null;
+  const nowSec = Math.floor(Date.now() / 1000);
+
+  // Use period1/period2 for 1wk and 1mo so Yahoo returns TRUE full-history weekly candles back to inception
+  // without silently coarsening 1wk into 1mo, and 10y for 1d so scrolling left on daily stays crisp!
+  let queryStr;
+  if (interval === '1d') {
+    queryStr = `range=10y&interval=1d&includePrePost=false`;
+  } else if (interval === '1wk') {
+    queryStr = `period1=0&period2=${nowSec}&interval=1wk&includePrePost=false`;
+  } else {
+    queryStr = `period1=0&period2=${nowSec}&interval=1mo&includePrePost=false`;
+  }
 
   for (const host of hosts) {
     try {
-      const endpoint = `https://${host}/v8/finance/chart/${encodeURIComponent(symbol)}?range=${encodeURIComponent(range)}&interval=${encodeURIComponent(interval)}&includePrePost=false`;
+      const endpoint = `https://${host}/v8/finance/chart/${encodeURIComponent(symbol)}?${queryStr}`;
       const resp = await fetch(endpoint, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
