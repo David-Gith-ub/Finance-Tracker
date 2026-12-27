@@ -175,11 +175,11 @@ window.PulseChart = {
     const candles = options.style === 'heikin' ? this.computeHeikinAshi(rawCandles) : rawCandles;
     const leftPad = 4;
     const priceTop = 24;
-    const dateBandH = 22; // X-axis date strip sits cleanly ABOVE RSI (or at bottom if RSI is off)
-    const rsiHeight = options.showRsi ? 84 : 0; // Fixed 84px RSI band matches CSS .chart-stage.no-rsi shrink so price chart stays identical height
-    const bottomPad = 6;
+    const dateBandH = 20; // X-axis date strip sits cleanly ABOVE RSI (or at bottom if RSI is off)
+    const rsiHeight = options.showRsi ? 58 : 0; // Thinner 58px RSI band matching CSS .chart-stage.no-rsi shrink
+    const bottomPad = 4;
     const priceBottom = H - bottomPad - rsiHeight - dateBandH;
-    const dateTextY = priceBottom + 15;
+    const dateTextY = priceBottom + 14;
     const rsiTop = priceBottom + dateBandH + 2;
     const rsiBottom = H - bottomPad;
 
@@ -436,10 +436,15 @@ window.PulseChart = {
       });
     }
 
-    // 9. Integrated Bottom Real Wilder's RSI(14) with 1:1 Crisp Mini Y-Axis (transparent solid reference lines)
+    // 9. Integrated Bottom Real Wilder's RSI(14) — thinner 58px band with 15..88 Y-domain so curvature stays expressive
     if (options.showRsi) {
-      out += `<line x1="0" y1="${rsiTop - 5}" x2="${W}" y2="${rsiTop - 5}" stroke="var(--border)" stroke-width="1"/>`;
-      const mapRsiY = r => rsiBottom - (r / 100) * (rsiBottom - rsiTop);
+      out += `<line x1="0" y1="${rsiTop - 4}" x2="${W}" y2="${rsiTop - 4}" stroke="var(--border)" stroke-width="1"/>`;
+      const rsiMin = 15;
+      const rsiMax = 88;
+      const mapRsiY = r => {
+        const clamped = Math.min(rsiMax, Math.max(rsiMin, r));
+        return rsiBottom - ((clamped - rsiMin) / (rsiMax - rsiMin)) * (rsiBottom - rsiTop);
+      };
       const y70 = mapRsiY(70);
       const y50 = mapRsiY(50);
       const y30 = mapRsiY(30);
@@ -448,10 +453,10 @@ window.PulseChart = {
       out += `<line x1="0" y1="${y70}" x2="${W}" y2="${y70}" stroke="var(--muted)" stroke-width="0.8" opacity="0.28"/>`;
       out += `<line x1="0" y1="${y30}" x2="${W}" y2="${y30}" stroke="var(--muted)" stroke-width="0.8" opacity="0.28"/>`;
 
-      out += `<text x="8" y="${rsiTop + 10}" fill="var(--primary)" font-size="11" font-weight="600" font-family="system-ui, sans-serif">RSI(14)</text>`;
-      out += `<text x="${W - 6}" y="${y70 - 2}" text-anchor="end" fill="var(--muted)" font-size="10" font-family="system-ui, sans-serif" style="paint-order:stroke;stroke:var(--bg);stroke-width:3px;">70</text>`;
-      out += `<text x="${W - 6}" y="${y50 + 3}" text-anchor="end" fill="var(--muted)" font-size="10" font-family="system-ui, sans-serif" style="paint-order:stroke;stroke:var(--bg);stroke-width:3px;">50</text>`;
-      out += `<text x="${W - 6}" y="${y30 + 9}" text-anchor="end" fill="var(--muted)" font-size="10" font-family="system-ui, sans-serif" style="paint-order:stroke;stroke:var(--bg);stroke-width:3px;">30</text>`;
+      out += `<text x="6" y="${rsiTop + 9}" fill="var(--primary)" font-size="10.5" font-weight="600" font-family="system-ui, sans-serif">RSI(14)</text>`;
+      out += `<text x="${W - 3}" y="${y70 + 3}" text-anchor="end" fill="var(--muted)" font-size="9.5" font-family="system-ui, sans-serif" style="paint-order:stroke;stroke:var(--bg);stroke-width:3px;">70</text>`;
+      out += `<text x="${W - 3}" y="${y50 + 3}" text-anchor="end" fill="var(--muted)" font-size="9.5" font-family="system-ui, sans-serif" style="paint-order:stroke;stroke:var(--bg);stroke-width:3px;">50</text>`;
+      out += `<text x="${W - 3}" y="${y30 + 3}" text-anchor="end" fill="var(--muted)" font-size="9.5" font-family="system-ui, sans-serif" style="paint-order:stroke;stroke:var(--bg);stroke-width:3px;">30</text>`;
 
       const rsiPts = candles
         .map((c, i) => (c.rsi != null) ? `${getX(i)},${mapRsiY(c.rsi)}` : null)

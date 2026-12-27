@@ -67,7 +67,7 @@ html, body {
   padding-bottom: 40px;
 }
 
-/* Top Bar (Slim & Compact) */
+/* Top Bar (Compact without shrinking text) */
 .topbar {
   position: sticky;
   top: 0;
@@ -76,7 +76,7 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 10px;
+  padding: 4px 10px;
   background: var(--bg);
   border-bottom: 1px solid var(--border);
 }
@@ -108,12 +108,12 @@ html, body {
 .topbar-search input:focus { border-color: var(--primary); }
 .topbar-actions { display: flex; align-items: center; gap: 5px; }
 
-/* Quick Ticker Strip Bar (Slim Watchlist Button pinned on Left + Sliding Ticker Chips) */
+/* Quick Ticker Strip Bar (Compact Watchlist Button pinned on Left + Sliding Ticker Chips) */
 .quick-strip-bar {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
+  padding: 3px 10px;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
@@ -214,21 +214,30 @@ button { font-family: inherit; cursor: pointer; }
 }
 
 .chart-header {
-  padding: 7px 12px;
+  padding: 4px 10px;
   border-bottom: 1px solid var(--border);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 2px 10px;
+  line-height: 1.15;
 }
-.asset-title-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.asset-headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 10px;
+  width: 100%;
+}
+.asset-title-row { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; }
 .symbol-title { font-size: 16px; font-weight: 800; font-family: ui-monospace, monospace; }
-.asset-name { font-size: 12px; color: var(--muted); }
-.type-pill { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: var(--bg); border: 1px solid var(--border); color: var(--muted); }
-.price-row { display: flex; align-items: baseline; gap: 8px; margin-top: 1px; flex-wrap: wrap; }
-.price-main { font-size: 19px; font-weight: 800; font-family: ui-monospace, monospace; }
-.price-change, .price-ath { font-size: 12px; font-family: ui-monospace, monospace; font-weight: 600; }
+.asset-name { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+.type-pill { font-size: 10px; padding: 1px 5px; border-radius: 4px; background: var(--bg); border: 1px solid var(--border); color: var(--muted); flex-shrink: 0; }
+.price-row { display: flex; align-items: baseline; gap: 7px; margin-top: 0; flex-wrap: nowrap; }
+.price-main { font-size: 18px; font-weight: 800; font-family: ui-monospace, monospace; }
+.price-change, .price-ath { font-size: 12px; font-family: ui-monospace, monospace; font-weight: 600; white-space: nowrap; }
 .range-pill {
   font-size: 11px;
   padding: 2px 8px;
@@ -364,14 +373,14 @@ button { font-family: inherit; cursor: pointer; }
 .chart-stage {
   position: relative;
   width: 100%;
-  height: clamp(430px, 62vh, 660px);
+  height: clamp(404px, 60vh, 634px);
   padding: 0;
   background: var(--bg);
   user-select: none;
   touch-action: pan-y;
 }
 .chart-stage.no-rsi {
-  height: calc(clamp(430px, 62vh, 660px) - 84px);
+  height: calc(clamp(404px, 60vh, 634px) - 58px);
 }
 .chart-svg {
   width: 100%;
@@ -452,10 +461,10 @@ button { font-family: inherit; cursor: pointer; }
 }
 
 @media (max-width: 860px) {
-  .chart-hero { margin: 8px 8px 0; }
-  .lower-single { margin: 12px 8px 0; }
-  .chart-stage { height: clamp(380px, 56vh, 520px); }
-  .chart-stage.no-rsi { height: calc(clamp(380px, 56vh, 520px) - 84px); }
+  .chart-hero { margin: 4px 6px 0; }
+  .lower-single { margin: 10px 6px 0; }
+  .chart-stage { height: clamp(354px, 54vh, 494px); }
+  .chart-stage.no-rsi { height: calc(clamp(354px, 54vh, 494px) - 58px); }
 }
 
 .modal-watchlist { max-width: 460px; }
