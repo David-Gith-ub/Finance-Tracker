@@ -174,8 +174,6 @@ window.PulseChart = {
 
     const candles = options.style === 'heikin' ? this.computeHeikinAshi(rawCandles) : rawCandles;
     const leftPad = 4;
-    const rightMargin = W < 440 ? 44 : 52; // Invisible right padding so candles don't collide with Y-axis numbers
-    const rightAxisX = W - rightMargin;
     const priceTop = 24;
     const dateBandH = 22; // X-axis date strip sits cleanly ABOVE RSI (or at bottom if RSI is off)
     const rsiHeight = options.showRsi ? Math.min(90, Math.max(64, Math.round(H * 0.20))) : 0;
@@ -185,8 +183,6 @@ window.PulseChart = {
     const rsiTop = priceBottom + dateBandH + 2;
     const rsiBottom = H - bottomPad;
 
-    this._lastDims = { W, H, leftPad, rightAxisX };
-
     const allHighs = candles.map(c => c.high);
     const allLows = candles.map(c => c.low);
     const visibleMax = Math.max(...allHighs);
@@ -194,6 +190,14 @@ window.PulseChart = {
     const padSpan = (visibleMax - visibleMin) * 0.06 || visibleMax * 0.05;
     const minVal = Math.max(0.0001, visibleMin - padSpan);
     const maxVal = visibleMax + padSpan;
+
+    // Tight dynamic invisible right margin so the chart nearly touches the Y-axis numbers
+    const yTicks = this.niceTicks(minVal, maxVal, H < 360 ? 4 : 5);
+    const maxTickChars = Math.max(2, ...yTicks.map(v => this.formatPriceTick(v).length));
+    const rightMargin = Math.round(maxTickChars * 6.4 + 8);
+    const rightAxisX = W - rightMargin;
+
+    this._lastDims = { W, H, leftPad, rightAxisX };
 
     const mapY = (v) => {
       if (options.isLog) {
@@ -204,9 +208,9 @@ window.PulseChart = {
       return priceBottom - ((v - minVal) / (maxVal - minVal)) * (priceBottom - priceTop);
     };
 
-    const plotW = rightAxisX - leftPad - 6;
+    const plotW = rightAxisX - leftPad - 2;
     const stepX = plotW / Math.max(1, candles.length - 1);
-    const getX = i => leftPad + 3 + i * stepX;
+    const getX = i => leftPad + 1 + i * stepX;
     const candleW = Math.max(1.4, Math.min(11, stepX * 0.68));
     const wickW = stepX < 3 ? 0.9 : 1.2;
 
@@ -268,13 +272,12 @@ window.PulseChart = {
 
     let out = '';
 
-    // 1. Clean Edge-to-Edge Price Gridlines & Floating Right Y-Axis Numbers (no hard wall/block!)
-    const yTicks = this.niceTicks(minVal, maxVal, H < 360 ? 4 : 5);
+    // 1. Clean Edge-to-Edge Price Gridlines & Tightly Positioned Right Y-Axis Numbers
     yTicks.forEach(val => {
       const y = mapY(val);
       if (y < priceTop - 4 || y > priceBottom + 2) return;
       out += `<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="var(--border)" stroke-width="0.7" opacity="0.4"/>`;
-      out += `<text x="${W - 6}" y="${y - 4}" text-anchor="end" fill="var(--muted)" font-size="11" font-family="system-ui, -apple-system, sans-serif" style="paint-order:stroke;stroke:var(--bg);stroke-width:3px;">${this.formatPriceTick(val)}</text>`;
+      out += `<text x="${W - 3}" y="${y - 4}" text-anchor="end" fill="var(--muted)" font-size="11" font-family="system-ui, -apple-system, sans-serif" style="paint-order:stroke;stroke:var(--bg);stroke-width:3px;">${this.formatPriceTick(val)}</text>`;
     });
 
     // 2. Subtle Volume Histogram at bottom of price pane (MyStocks style)
