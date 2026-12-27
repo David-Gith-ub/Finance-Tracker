@@ -487,6 +487,120 @@
     }
   };
 
+  // Long-Press (~650ms) Drag-to-Reorder on the Horizontal Options Strip (saved to localStorage)
+  (function initOptionsStripReorder() {
+    const ORDER_KEY = 'pulseath_opts_order_v1';
+    const strip = document.getElementById('chartOptionsStrip');
+    if (!strip) return;
+
+    // Restore saved button order
+    try {
+      const saved = JSON.parse(localStorage.getItem(ORDER_KEY) || 'null');
+      if (Array.isArray(saved) && saved.length) {
+        saved.forEach(id => {
+          const el = strip.querySelector(`[data-opt-id="${id}"]`);
+          if (el) strip.appendChild(el);
+        });
+      }
+    } catch (_) {}
+
+    let holdTimer = null;
+    let dragItem = null;
+    let startX = 0;
+    let startY = 0;
+    let suppressNextClick = false;
+
+    const getDirectItem = (target) => target.closest('#chartOptionsStrip > [data-opt-id]');
+
+    const saveOrder = () => {
+      const order = Array.from(strip.children).map(el => el.dataset.optId).filter(Boolean);
+      try { localStorage.setItem(ORDER_KEY, JSON.stringify(order)); } catch (_) {}
+    };
+
+    const startHold = (e, clientX, clientY) => {
+      const item = getDirectItem(e.target);
+      if (!item) return;
+      startX = clientX;
+      startY = clientY;
+      clearTimeout(holdTimer);
+      holdTimer = setTimeout(() => {
+        dragItem = item;
+        dragItem.classList.add('reordering');
+        strip.classList.add('reorder-active');
+        suppressNextClick = true;
+        if (navigator.vibrate) { try { navigator.vibrate(25); } catch (_) {} }
+      }, 650);
+    };
+
+    const moveDrag = (e, clientX, clientY) => {
+      if (!dragItem) {
+        if (holdTimer && (Math.abs(clientX - startX) > 10 || Math.abs(clientY - startY) > 10)) {
+          clearTimeout(holdTimer);
+          holdTimer = null;
+        }
+        return;
+      }
+      e.preventDefault();
+
+      // Gentle edge auto-scroll inside strip
+      const sRect = strip.getBoundingClientRect();
+      if (clientX < sRect.left + 36) strip.scrollLeft -= 10;
+      else if (clientX > sRect.right - 36) strip.scrollLeft += 10;
+
+      // Live-swap left/right past sibling midpoints
+      const siblings = Array.from(strip.children).filter(el => el !== dragItem);
+      for (const sib of siblings) {
+        const r = sib.getBoundingClientRect();
+        const midX = r.left + r.width / 2;
+        if (clientX < midX && dragItem.compareDocumentPosition(sib) & Node.DOCUMENT_POSITION_PRECEDING) {
+          strip.insertBefore(dragItem, sib);
+          break;
+        } else if (clientX > midX && dragItem.compareDocumentPosition(sib) & Node.DOCUMENT_POSITION_FOLLOWING) {
+          strip.insertBefore(dragItem, sib.nextSibling);
+          break;
+        }
+      }
+    };
+
+    const endDrag = () => {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+      if (dragItem) {
+        dragItem.classList.remove('reordering');
+        strip.classList.remove('reorder-active');
+        dragItem = null;
+        saveOrder();
+        setTimeout(() => { suppressNextClick = false; }, 120);
+      }
+    };
+
+    // Touch events (mobile)
+    strip.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1) startHold(e, e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+    strip.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 1) moveDrag(e, e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: false });
+    strip.addEventListener('touchend', endDrag);
+    strip.addEventListener('touchcancel', endDrag);
+
+    // Mouse events (desktop)
+    strip.addEventListener('mousedown', (e) => {
+      if (e.button === 0) startHold(e, e.clientX, e.clientY);
+    });
+    window.addEventListener('mousemove', (e) => moveDrag(e, e.clientX, e.clientY));
+    window.addEventListener('mouseup', endDrag);
+
+    // Prevent accidental toggle/dropdown when releasing a long-press drag
+    strip.addEventListener('click', (e) => {
+      if (suppressNextClick) {
+        e.preventDefault();
+        e.stopPropagation();
+        suppressNextClick = false;
+      }
+    }, true);
+  })();
+
   // Initial Load
   applyTheme();
   window.PulseAlerts.renderBuilderFields(state.activeSymbol);

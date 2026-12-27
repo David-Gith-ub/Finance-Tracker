@@ -97,30 +97,30 @@
           </div>
         </div>
 
-        <!-- Single-Line Scrollable Chart Options Strip -->
+        <!-- Single-Line Scrollable Chart Options Strip (Press & Hold any button to drag/reorder) -->
         <div class="options-strip" id="chartOptionsStrip">
-          <select id="chartStyle" class="opt-select" title="Chart Style">
+          <select id="chartStyle" data-opt-id="style" class="opt-select" title="Chart Style">
             <option value="candles">Candle</option>
             <option value="heikin">Heikin</option>
             <option value="line">Line</option>
             <option value="area">Area</option>
           </select>
-          <select id="candleDuration" class="opt-select" title="Candle Duration">
+          <select id="candleDuration" data-opt-id="tick" class="opt-select" title="Candle Duration">
             <option value="auto" selected>Tick: Auto</option>
             <option value="1d">1 Day</option>
             <option value="1wk">1 Week</option>
             <option value="1mo">1 Month</option>
           </select>
-          <label class="opt-pill"><input type="checkbox" id="chkAthLine" checked /><span class="dot dot-ath"></span>ATH</label>
-          <label class="opt-pill"><input type="checkbox" id="chkDrawdownLine" checked /><span class="dot dot-dd"></span>Drawdown</label>
-          <label class="opt-pill"><input type="checkbox" id="chkSma50" checked /><span class="dot dot-sma50"></span>SMA 50</label>
-          <label class="opt-pill"><input type="checkbox" id="chkSma200" /><span class="dot dot-sma200"></span>SMA 200</label>
-          <label class="opt-pill"><input type="checkbox" id="chkVolume" checked /><span class="dot dot-vol"></span>Volume</label>
-          <label class="opt-pill"><input type="checkbox" id="chkRsiIntegrated" checked /><span class="dot dot-rsi"></span>RSI</label>
-          <button id="toggleLog" class="opt-btn">LOG</button>
-          <button id="toggleCompare" class="opt-btn">+Cmp SPY</button>
-          <button id="resetPanBtn" class="opt-btn">Present ⏭</button>
-          <button id="themeToggleBtn" class="opt-btn">☀️ Light</button>
+          <label data-opt-id="ath" class="opt-pill"><input type="checkbox" id="chkAthLine" checked /><span class="dot dot-ath"></span>ATH</label>
+          <label data-opt-id="dd" class="opt-pill"><input type="checkbox" id="chkDrawdownLine" checked /><span class="dot dot-dd"></span>Drawdown</label>
+          <label data-opt-id="sma50" class="opt-pill"><input type="checkbox" id="chkSma50" checked /><span class="dot dot-sma50"></span>SMA 50</label>
+          <label data-opt-id="sma200" class="opt-pill"><input type="checkbox" id="chkSma200" /><span class="dot dot-sma200"></span>SMA 200</label>
+          <label data-opt-id="vol" class="opt-pill"><input type="checkbox" id="chkVolume" checked /><span class="dot dot-vol"></span>Volume</label>
+          <label data-opt-id="rsi" class="opt-pill"><input type="checkbox" id="chkRsiIntegrated" checked /><span class="dot dot-rsi"></span>RSI</label>
+          <button id="toggleLog" data-opt-id="log" class="opt-btn">LOG</button>
+          <button id="toggleCompare" data-opt-id="cmp" class="opt-btn">+Cmp SPY</button>
+          <button id="resetPanBtn" data-opt-id="present" class="opt-btn">Present ⏭</button>
+          <button id="themeToggleBtn" data-opt-id="theme" class="opt-btn">☀️ Light</button>
         </div>
       </div>
     </main>
