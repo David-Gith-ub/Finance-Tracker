@@ -314,33 +314,33 @@ window.PulseChart = {
       }
     }
 
-    // 4. Significant ATH Dotted Orange Lines (all deep-drawdown ATHs get a dotted line; ONLY the highest ATH in the visible area gets the price label)
+    // 4. Significant ATH Dotted Gold Lines (muted warm gold, only highest ATH shows price badge)
     if (options.showAth && sigRegimes.length) {
       const highestSig = sigRegimes.reduce((a, b) => (b.peakHigh > a.peakHigh ? b : a), sigRegimes[0]);
       sigRegimes.forEach(r => {
         const x1 = getX(r.peakIdx);
         const x2 = getX(r.endIdx);
         const y = peakYs[r.peakIdx];
-        out += `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="var(--warn)" stroke-dasharray="4 3" stroke-width="1.35" opacity="0.88"/>`;
-        out += `<circle cx="${x1}" cy="${y}" r="3.2" fill="var(--warn)" stroke="var(--bg)" stroke-width="1.1"/>`;
+        out += `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="var(--chart-ath)" stroke-dasharray="4 3" stroke-width="1.25" opacity="0.8"/>`;
+        out += `<circle cx="${x1}" cy="${y}" r="3" fill="var(--chart-ath)" stroke="var(--bg)" stroke-width="1.1"/>`;
 
         if (r === highestSig) {
           const peakStr = `ATH $${r.peakHigh.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
           const badgeW = peakStr.length * 6.8 + 10;
           const lblX = Math.max(4, Math.min(rightAxisX - badgeW - 4, x1 - badgeW / 2));
           const lblY = Math.max(2, y - 20);
-          out += `<rect x="${lblX}" y="${lblY}" width="${badgeW}" height="17" rx="3" fill="var(--surface-2)" opacity="0.92"/>`;
-          out += `<text x="${lblX + 5}" y="${lblY + 12}" fill="var(--warn)" font-size="11" font-weight="600" font-family="system-ui, sans-serif">${peakStr}</text>`;
+          out += `<rect x="${lblX}" y="${lblY}" width="${badgeW}" height="17" rx="3" fill="var(--surface-2)" opacity="0.9"/>`;
+          out += `<text x="${lblX + 5}" y="${lblY + 12}" fill="var(--chart-ath)" font-size="11" font-weight="600" font-family="system-ui, sans-serif">${peakStr}</text>`;
         }
       });
     }
 
-    // 5. Crisp High-Resolution Price Series
+    // 5. Crisp High-Resolution Price Series (soft, muted sage-green & dusty-red candles easy on the eyes)
     if (options.style === 'candles' || options.style === 'heikin') {
       candles.forEach((c, i) => {
         const x = getX(i);
         const up = c.close >= c.open;
-        const color = up ? 'var(--up)' : 'var(--down)';
+        const color = up ? 'var(--chart-up)' : 'var(--chart-down)';
         const yOpen = mapY(c.open);
         const yClose = mapY(c.close);
         const bodyTop = Math.min(yOpen, yClose);
@@ -348,29 +348,29 @@ window.PulseChart = {
         const bh = Math.max(1.2, bodyBot - bodyTop);
         const yHigh = peakYs[i];
         const yLow = Math.min(priceBottom - 1, mapY(c.low));
-        out += `<line x1="${x}" y1="${yHigh}" x2="${x}" y2="${yLow}" stroke="${color}" stroke-width="${wickW}"/>`;
-        out += `<rect x="${x - candleW / 2}" y="${bodyTop}" width="${candleW}" height="${bh}" fill="${color}"/>`;
+        out += `<line x1="${x}" y1="${yHigh}" x2="${x}" y2="${yLow}" stroke="${color}" stroke-width="${wickW}" opacity="0.82"/>`;
+        out += `<rect x="${x - candleW / 2}" y="${bodyTop}" width="${candleW}" height="${bh}" fill="${color}" opacity="0.9"/>`;
       });
     } else {
       const pts = candles.map((c, i) => `${getX(i)},${mapY(c.close)}`).join(' ');
       if (options.style === 'area') {
-        out += `<polygon points="${getX(0)},${priceBottom} ${pts} ${getX(candles.length - 1)},${priceBottom}" fill="var(--primary)" opacity="0.16"/>`;
+        out += `<polygon points="${getX(0)},${priceBottom} ${pts} ${getX(candles.length - 1)},${priceBottom}" fill="var(--chart-rsi)" opacity="0.14"/>`;
       }
-      out += `<polyline points="${pts}" fill="none" stroke="var(--primary)" stroke-width="2"/>`;
+      out += `<polyline points="${pts}" fill="none" stroke="var(--chart-rsi)" stroke-width="1.9" opacity="0.9"/>`;
     }
 
-    // 6. Real SMA 50 & SMA 200 (transparent solid lines — only ATH line is dotted)
+    // 6. Real SMA 50 & SMA 200 (calm, softer semi-transparent solid lines)
     if (options.showSma50) {
       const pts = candles
         .map((c, i) => (c.sma50 != null && c.sma50 >= minVal && c.sma50 <= maxVal) ? `${getX(i)},${mapY(c.sma50)}` : null)
         .filter(Boolean).join(' ');
-      if (pts) out += `<polyline points="${pts}" fill="none" stroke="var(--sma50)" stroke-width="1.6" opacity="0.72"/>`;
+      if (pts) out += `<polyline points="${pts}" fill="none" stroke="var(--sma50)" stroke-width="1.5" opacity="0.65"/>`;
     }
     if (options.showSma200) {
       const pts = candles
         .map((c, i) => (c.sma200 != null && c.sma200 >= minVal && c.sma200 <= maxVal) ? `${getX(i)},${mapY(c.sma200)}` : null)
         .filter(Boolean).join(' ');
-      if (pts) out += `<polyline points="${pts}" fill="none" stroke="var(--sma200)" stroke-width="1.6" opacity="0.58"/>`;
+      if (pts) out += `<polyline points="${pts}" fill="none" stroke="var(--sma200)" stroke-width="1.5" opacity="0.52"/>`;
     }
 
     // 7. Real SPY Compare Overlay (transparent solid line)
@@ -406,8 +406,8 @@ window.PulseChart = {
         const ddPts = ddIndices.map(i => `${getX(i)},${peakYs[i] - 2}`).join(' ');
         const athCeilPts = ddIndices.slice().reverse().map(i => `${getX(i)},${peakCeilY}`).join(' ');
 
-        out += `<polygon points="${ddPts} ${athCeilPts}" fill="var(--down)" opacity="0.11"/>`;
-        out += `<polyline points="${ddPts}" fill="none" stroke="var(--down)" stroke-width="1.7" opacity="0.78" stroke-linejoin="round" stroke-linecap="round"/>`;
+        out += `<polygon points="${ddPts} ${athCeilPts}" fill="var(--chart-down)" opacity="0.09"/>`;
+        out += `<polyline points="${ddPts}" fill="none" stroke="var(--chart-down)" stroke-width="1.5" opacity="0.7" stroke-linejoin="round" stroke-linecap="round"/>`;
 
         const lowX = getX(r.troughIdx);
         const lowY = Math.min(priceBottom - 2, mapY(candles[r.troughIdx].low));
@@ -420,15 +420,15 @@ window.PulseChart = {
         out += `<g class="dd-dot-hit" data-ddkey="${ddKey}" style="cursor:pointer;">`;
         out += `<circle cx="${lowX}" cy="${lowY}" r="14" fill="transparent"/>`;
         if (!isTopTwo) {
-          out += `<circle cx="${lowX}" cy="${lowY}" r="${isSelected ? 5.5 : 4.5}" fill="var(--down)" opacity="0.28"/>`;
+          out += `<circle cx="${lowX}" cy="${lowY}" r="${isSelected ? 5.5 : 4.5}" fill="var(--chart-down)" opacity="0.25"/>`;
         }
-        out += `<circle cx="${lowX}" cy="${lowY}" r="${isSelected ? 4.2 : 3.5}" fill="var(--down)" stroke="var(--bg)" stroke-width="1.2"/>`;
+        out += `<circle cx="${lowX}" cy="${lowY}" r="${isSelected ? 4.2 : 3.4}" fill="var(--chart-down)" stroke="var(--bg)" stroke-width="1.2"/>`;
         out += `</g>`;
 
         if (isTopTwo || isSelected) {
           const overlaps = !isSelected && placedBoxes.some(b => !(bx + bw + 4 < b.x || bx > b.x + b.w + 4 || by + 18 < b.y || by > b.y + 18));
           if (!overlaps) {
-            out += `<rect x="${bx}" y="${by}" width="${bw}" height="17" rx="4" fill="var(--down)" opacity="0.92"/>`;
+            out += `<rect x="${bx}" y="${by}" width="${bw}" height="17" rx="4" fill="var(--chart-down)" opacity="0.88"/>`;
             out += `<text x="${bx + bw / 2}" y="${by + 12}" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="600" font-family="system-ui, sans-serif">${ddTxt}</text>`;
             placedBoxes.push({ x: bx, y: by, w: bw });
           }
@@ -449,11 +449,11 @@ window.PulseChart = {
       const y50 = mapRsiY(50);
       const y30 = mapRsiY(30);
 
-      out += `<rect x="0" y="${y70}" width="${W}" height="${y30 - y70}" fill="var(--primary)" opacity="0.07"/>`;
-      out += `<line x1="0" y1="${y70}" x2="${W}" y2="${y70}" stroke="var(--muted)" stroke-width="0.8" opacity="0.28"/>`;
-      out += `<line x1="0" y1="${y30}" x2="${W}" y2="${y30}" stroke="var(--muted)" stroke-width="0.8" opacity="0.28"/>`;
+      out += `<rect x="0" y="${y70}" width="${W}" height="${y30 - y70}" fill="var(--chart-rsi)" opacity="0.06"/>`;
+      out += `<line x1="0" y1="${y70}" x2="${W}" y2="${y70}" stroke="var(--muted)" stroke-width="0.7" opacity="0.25"/>`;
+      out += `<line x1="0" y1="${y30}" x2="${W}" y2="${y30}" stroke="var(--muted)" stroke-width="0.7" opacity="0.25"/>`;
 
-      out += `<text x="6" y="${rsiTop + 9}" fill="var(--primary)" font-size="10.5" font-weight="600" font-family="system-ui, sans-serif">RSI(14)</text>`;
+      out += `<text x="6" y="${rsiTop + 9}" fill="var(--chart-rsi)" font-size="10.5" font-weight="600" font-family="system-ui, sans-serif">RSI(14)</text>`;
       out += `<text x="${W - 3}" y="${y70 + 3}" text-anchor="end" fill="var(--muted)" font-size="9.5" font-family="system-ui, sans-serif" style="paint-order:stroke;stroke:var(--bg);stroke-width:3px;">70</text>`;
       out += `<text x="${W - 3}" y="${y50 + 3}" text-anchor="end" fill="var(--muted)" font-size="9.5" font-family="system-ui, sans-serif" style="paint-order:stroke;stroke:var(--bg);stroke-width:3px;">50</text>`;
       out += `<text x="${W - 3}" y="${y30 + 3}" text-anchor="end" fill="var(--muted)" font-size="9.5" font-family="system-ui, sans-serif" style="paint-order:stroke;stroke:var(--bg);stroke-width:3px;">30</text>`;
@@ -462,10 +462,10 @@ window.PulseChart = {
         .map((c, i) => (c.rsi != null) ? `${getX(i)},${mapRsiY(c.rsi)}` : null)
         .filter(Boolean).join(' ');
       if (rsiPts) {
-        out += `<polyline points="${rsiPts}" fill="none" stroke="var(--primary)" stroke-width="1.6" opacity="0.82"/>`;
+        out += `<polyline points="${rsiPts}" fill="none" stroke="var(--chart-rsi)" stroke-width="1.5" opacity="0.78"/>`;
         const lastC = candles[candles.length - 1];
         if (lastC.rsi != null) {
-          out += `<circle cx="${getX(candles.length - 1)}" cy="${mapRsiY(lastC.rsi)}" r="2.8" fill="var(--primary)"/>`;
+          out += `<circle cx="${getX(candles.length - 1)}" cy="${mapRsiY(lastC.rsi)}" r="2.6" fill="var(--chart-rsi)"/>`;
         }
       }
     }
