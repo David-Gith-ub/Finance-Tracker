@@ -67,7 +67,7 @@ html, body {
   padding-bottom: 40px;
 }
 
-/* Top Bar */
+/* Top Bar (Slim & Compact) */
 .topbar {
   position: sticky;
   top: 0;
@@ -75,17 +75,17 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 16px;
+  gap: 8px;
+  padding: 6px 10px;
   background: var(--bg);
   border-bottom: 1px solid var(--border);
 }
-.topbar-left { display: flex; align-items: center; gap: 8px; }
-.brand { font-weight: 800; font-size: 15px; letter-spacing: -0.02em; }
-.live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--up); box-shadow: 0 0 8px var(--up); }
+.topbar-left { display: flex; align-items: center; gap: 6px; }
+.brand { font-weight: 800; font-size: 13px; letter-spacing: -0.02em; }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--up); box-shadow: 0 0 6px var(--up); }
 .status-pill {
-  font-size: 11px;
-  padding: 2px 7px;
+  font-size: 10px;
+  padding: 2px 6px;
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -93,49 +93,49 @@ html, body {
   font-weight: 600;
 }
 
-.topbar-search { flex: 1 1 160px; min-width: 130px; max-width: 460px; }
+.topbar-search { flex: 1 1 150px; min-width: 120px; max-width: 440px; }
 .topbar-search input {
   width: 100%;
-  padding: 7px 11px;
-  border-radius: 7px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text);
-  font-size: 13px;
-  outline: none;
-}
-.topbar-search input::placeholder { color: var(--muted); }
-.topbar-search input:focus { border-color: var(--primary); }
-.topbar-actions { display: flex; align-items: center; gap: 6px; }
-
-/* Quick Ticker Strip Bar (Watchlist Button pinned on Left + Sliding Ticker Chips) */
-.quick-strip-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
-}
-.watchlist-trigger-btn {
-  flex-shrink: 0;
-  padding: 5px 10px;
+  padding: 4px 9px;
   border-radius: 6px;
   border: 1px solid var(--border);
   background: var(--surface-2);
   color: var(--text);
   font-size: 12px;
+  outline: none;
+}
+.topbar-search input::placeholder { color: var(--muted); }
+.topbar-search input:focus { border-color: var(--primary); }
+.topbar-actions { display: flex; align-items: center; gap: 5px; }
+
+/* Quick Ticker Strip Bar (Slim Watchlist Button pinned on Left + Sliding Ticker Chips) */
+.quick-strip-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.watchlist-trigger-btn {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 11px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 .watchlist-trigger-btn:hover { border-color: var(--primary); color: var(--primary); }
 
 .quick-strip {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   overflow-x: auto;
   flex: 1;
   min-width: 0;
@@ -146,13 +146,13 @@ html, body {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
+  gap: 5px;
+  padding: 3px 8px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--text);
-  font-size: 12px;
+  font-size: 11px;
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
 }
@@ -214,21 +214,21 @@ button { font-family: inherit; cursor: pointer; }
 }
 
 .chart-header {
-  padding: 12px 16px;
+  padding: 7px 12px;
   border-bottom: 1px solid var(--border);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 6px;
 }
-.asset-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.symbol-title { font-size: 20px; font-weight: 800; font-family: ui-monospace, monospace; }
-.asset-name { font-size: 13px; color: var(--muted); }
-.type-pill { font-size: 11px; padding: 2px 7px; border-radius: 4px; background: var(--bg); border: 1px solid var(--border); color: var(--muted); }
-.price-row { display: flex; align-items: baseline; gap: 10px; margin-top: 3px; flex-wrap: wrap; }
-.price-main { font-size: 24px; font-weight: 800; font-family: ui-monospace, monospace; }
-.price-change, .price-ath { font-size: 13px; font-family: ui-monospace, monospace; font-weight: 600; }
+.asset-title-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.symbol-title { font-size: 16px; font-weight: 800; font-family: ui-monospace, monospace; }
+.asset-name { font-size: 12px; color: var(--muted); }
+.type-pill { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: var(--bg); border: 1px solid var(--border); color: var(--muted); }
+.price-row { display: flex; align-items: baseline; gap: 8px; margin-top: 1px; flex-wrap: wrap; }
+.price-main { font-size: 19px; font-weight: 800; font-family: ui-monospace, monospace; }
+.price-change, .price-ath { font-size: 12px; font-family: ui-monospace, monospace; font-weight: 600; }
 .range-pill {
   font-size: 11px;
   padding: 2px 8px;
@@ -355,7 +355,7 @@ button { font-family: inherit; cursor: pointer; }
 .btn-sm { padding: 5px 12px; }
 .flex-1 { flex: 1; min-width: 140px; max-width: 260px; }
 .tf-custom-btn { border-style: dashed; }
-.tf-cog-btn { padding: 5px 9px; font-size: 13px; }
+.tf-cog-btn { flex: 0 0 auto; padding: 4px 7px; font-size: 12px; }
 .settings-toggles-row { display: flex; gap: 8px; }
 .settings-section-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-top: 4px; }
 .settings-check-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; padding: 8px 10px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); }
@@ -400,15 +400,13 @@ button { font-family: inherit; cursor: pointer; }
   flex-wrap: wrap;
 }
 
-/* Bottom-Right Timeline Controls */
+/* Bottom Single-Line Timeline Controls */
 .timeline-footer {
-  padding: 10px 16px;
+  padding: 7px 8px;
   background: var(--bg);
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px 16px;
 }
 .timeline-slider-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .timeline-slider { width: 170px; accent-color: var(--primary); cursor: pointer; }
@@ -423,15 +421,28 @@ button { font-family: inherit; cursor: pointer; }
   min-width: 82px;
   text-align: center;
 }
-.timeframe-buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+.timeframe-buttons {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.timeframe-buttons::-webkit-scrollbar { display: none; }
 .tf-btn {
-  padding: 5px 10px;
-  border-radius: 6px;
+  flex: 1 0 auto;
+  padding: 4px 5px;
+  border-radius: 5px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
+  white-space: nowrap;
+  text-align: center;
 }
 .tf-btn.active { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
 

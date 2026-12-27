@@ -313,7 +313,7 @@
     state.years = Math.min(a.maxYears, Math.max(0.05, yearsVal));
     clearActiveTfButtons();
     customBtn.classList.add('active');
-    customBtn.textContent = `Custom (${labelText}) ▾`;
+    customBtn.textContent = labelText;
     setViewportFromYears(state.years);
     updateTimelineReadout();
     await loadAssetHistory(a, true);
@@ -345,7 +345,7 @@
       state.years = Math.min(a.maxYears, val);
       clearActiveTfButtons();
       btn.classList.add('active');
-      customBtn.textContent = 'Custom ▾';
+      customBtn.textContent = 'Custom';
       customDrawer.classList.add('hidden');
       setViewportFromYears(state.years);
       updateTimelineReadout();
