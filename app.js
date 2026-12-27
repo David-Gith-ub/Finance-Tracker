@@ -143,6 +143,8 @@
         `;
         row.onclick = () => {
           selectAsset(a.symbol);
+          const wlModal = document.getElementById('watchlistModal');
+          if (wlModal) wlModal.classList.add('hidden');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         };
         container.appendChild(row);
@@ -410,9 +412,23 @@
   };
   document.getElementById('searchInput').oninput = renderWatchlist;
 
+  // Watchlist Modal (opened from ☰ List button on left of top ticker strip)
+  const watchlistModal = document.getElementById('watchlistModal');
+  document.getElementById('openWatchlistBtn').onclick = () => {
+    renderWatchlist();
+    watchlistModal.classList.remove('hidden');
+  };
+  document.getElementById('closeWatchlistBtn').onclick = () => watchlistModal.classList.add('hidden');
+  watchlistModal.addEventListener('click', (e) => {
+    if (e.target === watchlistModal) watchlistModal.classList.add('hidden');
+  });
+
   // Add Asset Modal
   const modal = document.getElementById('addAssetModal');
-  document.getElementById('openAddModalBtn').onclick = () => modal.classList.remove('hidden');
+  document.getElementById('openAddModalBtn').onclick = () => {
+    watchlistModal.classList.add('hidden');
+    modal.classList.remove('hidden');
+  };
   document.getElementById('closeAddModalBtn').onclick = () => modal.classList.add('hidden');
   document.getElementById('saveNewAssetBtn').onclick = async () => {
     const added = window.PulseData.addAsset({

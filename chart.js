@@ -168,20 +168,22 @@ window.PulseChart = {
       return null;
     }
 
-    // 1:1 Native pixel viewBox — full edge-to-edge width with floating Y-axis numbers (no hard block!)
+    // 1:1 Native pixel viewBox — borderless full-width with an invisible right margin so Y-axis numbers stay crisp & unobstructed
     const { W, H } = this.getSvgDims(svg);
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
 
     const candles = options.style === 'heikin' ? this.computeHeikinAshi(rawCandles) : rawCandles;
     const leftPad = 4;
-    const rightAxisX = W - 4; // Full edge-to-edge graph!
+    const rightMargin = W < 440 ? 44 : 52; // Invisible right padding so candles don't collide with Y-axis numbers
+    const rightAxisX = W - rightMargin;
     const priceTop = 24;
-    const xAxisH = 24;
-    const rsiHeight = options.showRsi ? Math.min(92, Math.max(66, Math.round(H * 0.21))) : 0;
-    const rsiGap = options.showRsi ? 12 : 0;
-    const priceBottom = H - xAxisH - rsiHeight - rsiGap;
-    const rsiTop = priceBottom + rsiGap;
-    const rsiBottom = H - xAxisH;
+    const dateBandH = 22; // X-axis date strip sits cleanly ABOVE RSI (or at bottom if RSI is off)
+    const rsiHeight = options.showRsi ? Math.min(90, Math.max(64, Math.round(H * 0.20))) : 0;
+    const bottomPad = 6;
+    const priceBottom = H - bottomPad - rsiHeight - dateBandH;
+    const dateTextY = priceBottom + 15;
+    const rsiTop = priceBottom + dateBandH + 2;
+    const rsiBottom = H - bottomPad;
 
     this._lastDims = { W, H, leftPad, rightAxisX };
 
@@ -288,18 +290,23 @@ window.PulseChart = {
       });
     }
 
-    // 3. Richer, Dynamic Non-Overlapping X-Axis Dates (month + year, evenly spaced across full width)
-    const targetLabels = Math.max(4, Math.min(8, Math.floor(W / 74)));
+    // 3. Richer Dynamic X-Axis Dates ABOVE RSI + Light Solid Vertical Gridlines Coming From Each Date
+    const targetLabels = Math.max(4, Math.min(8, Math.floor(plotW / 72)));
     let lastLabelRightX = -999;
     for (let k = 0; k < targetLabels; k++) {
       const idx = Math.min(candles.length - 1, Math.round((k / Math.max(1, targetLabels - 1)) * (candles.length - 1)));
       const x = getX(idx);
       const lbl = candles[idx].label;
       const anchor = k === 0 ? 'start' : (k === targetLabels - 1 ? 'end' : 'middle');
-      const clampedX = k === 0 ? Math.max(6, x) : (k === targetLabels - 1 ? Math.min(W - 6, x) : x);
+      const clampedX = k === 0 ? Math.max(6, x) : (k === targetLabels - 1 ? Math.min(rightAxisX - 2, x) : x);
       const approxLeft = anchor === 'start' ? clampedX : (anchor === 'end' ? clampedX - 48 : clampedX - 24);
       if (approxLeft > lastLabelRightX + 8) {
-        out += `<text x="${clampedX}" y="${H - 6}" text-anchor="${anchor}" fill="var(--muted)" font-size="11" font-family="system-ui, -apple-system, sans-serif">${lbl}</text>`;
+        // Light vertical gridline running up through price chart and down through RSI
+        out += `<line x1="${x}" y1="${priceTop}" x2="${x}" y2="${priceBottom}" stroke="var(--border)" stroke-width="0.7" opacity="0.34"/>`;
+        if (options.showRsi) {
+          out += `<line x1="${x}" y1="${rsiTop}" x2="${x}" y2="${rsiBottom}" stroke="var(--border)" stroke-width="0.7" opacity="0.28"/>`;
+        }
+        out += `<text x="${clampedX}" y="${dateTextY}" text-anchor="${anchor}" fill="var(--muted)" font-size="11" font-family="system-ui, -apple-system, sans-serif">${lbl}</text>`;
         lastLabelRightX = approxLeft + 48;
       }
     }
@@ -485,7 +492,7 @@ window.PulseChart = {
       const cx = getX(nearest);
       const ch = svg.querySelector('#crosshairGroup');
       if (ch) {
-        ch.innerHTML = `<line x1="${cx}" y1="${priceTop}" x2="${cx}" y2="${H - xAxisH}" stroke="var(--muted)" stroke-width="1" opacity="0.45"/>`;
+        ch.innerHTML = `<line x1="${cx}" y1="${priceTop}" x2="${cx}" y2="${options.showRsi ? rsiBottom : priceBottom}" stroke="var(--muted)" stroke-width="1" opacity="0.45"/>`;
       }
       const ddPct = (((c.close - asset.ath) / asset.ath) * 100).toFixed(1);
       tooltipEl.classList.remove('hidden');

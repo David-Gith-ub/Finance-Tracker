@@ -107,16 +107,40 @@ html, body {
 .topbar-search input:focus { border-color: var(--primary); }
 .topbar-actions { display: flex; align-items: center; gap: 6px; }
 
-/* Quick Ticker Strip */
+/* Quick Ticker Strip Bar (Watchlist Button pinned on Left + Sliding Ticker Chips) */
+.quick-strip-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.watchlist-trigger-btn {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.watchlist-trigger-btn:hover { border-color: var(--primary); color: var(--primary); }
+
 .quick-strip {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 16px;
   overflow-x: auto;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  flex: 1;
+  min-width: 0;
+  scrollbar-width: none;
 }
+.quick-strip::-webkit-scrollbar { display: none; }
 .quick-chip {
   flex-shrink: 0;
   display: inline-flex;
@@ -409,21 +433,19 @@ button { font-family: inherit; cursor: pointer; }
 }
 .tf-btn.active { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
 
-/* BELOW THE CHART: Watchlist & Stats/Alerts Grid */
-.lower-grid {
-  margin: 16px 16px 0;
-  display: grid;
-  grid-template-columns: 1fr 1.15fr;
-  gap: 16px;
-  align-items: start;
+/* BELOW THE CHART: Stats & Alerts Container */
+.lower-single {
+  margin: 14px 16px 0;
 }
 
 @media (max-width: 860px) {
-  .lower-grid { grid-template-columns: 1fr; }
   .chart-hero { margin: 8px 8px 0; }
-  .lower-grid { margin: 12px 8px 0; }
+  .lower-single { margin: 12px 8px 0; }
   .chart-stage { height: 56vh; min-height: 360px; }
 }
+
+.modal-watchlist { max-width: 460px; }
+.modal-wl-scroll { max-height: 55vh; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
 
 .lower-card {
   border: 1px solid var(--border);

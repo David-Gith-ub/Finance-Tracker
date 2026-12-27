@@ -28,8 +28,11 @@
       </div>
     </header>
 
-    <!-- Quick Ticker Strip (switch assets right from the top without scrolling) -->
-    <div class="quick-strip" id="quickTickerStrip"></div>
+    <!-- Quick Ticker Strip with Watchlist Button on the Left -->
+    <div class="quick-strip-bar">
+      <button id="openWatchlistBtn" class="watchlist-trigger-btn" title="Open Watchlist">☰ List</button>
+      <div class="quick-strip" id="quickTickerStrip"></div>
+    </div>
 
     <!-- HERO SECTION: Full-Width Interactive Chart Front & Center -->
     <main class="chart-hero">
@@ -91,30 +94,11 @@
       </div>
     </main>
 
-    <!-- BELOW THE CHART: Scroll Down for Watchlist, Stats & Categorized Alerts -->
-    <section class="lower-grid" id="lowerPanels">
-      <!-- LOWER LEFT: Watchlist -->
-      <div class="lower-card">
-        <div class="panel-header">
-          <div class="row-between">
-            <span class="section-label">Watchlist</span>
-            <button id="openAddModalBtn" class="btn-mini">+ Add Asset</button>
-          </div>
-          <div class="filter-tabs" id="assetTabs">
-            <button data-type="ALL" class="tab active">All</button>
-            <button data-type="Stock" class="tab">Stocks</button>
-            <button data-type="ETF" class="tab">ETFs</button>
-            <button data-type="Commodity" class="tab">Commodities</button>
-            <button data-type="Crypto" class="tab">Crypto</button>
-          </div>
-        </div>
-        <div id="watchlistRows" class="watchlist-scroll"></div>
-      </div>
-
-      <!-- LOWER RIGHT: Stats & ATH Inspector + Categorized Alert Builder -->
+    <!-- BELOW THE CHART: Stats & ATH Inspector + Categorized Alert Builder -->
+    <section class="lower-single" id="lowerPanels">
       <div class="lower-card" id="inspectorSection">
         <div class="inspector-tabs">
-          <button data-panel="stats" class="insp-tab active">Stats & ATHs</button>
+          <button data-panel="stats" class="insp-tab active">Stats &amp; ATHs</button>
           <button data-panel="alerts" class="insp-tab">Alerts (2)</button>
         </div>
 
@@ -122,7 +106,7 @@
         <div id="panelStats" class="inspector-body">
           <div class="stats-two-col">
             <div class="stat-card">
-              <div class="card-title">Price & ATH Tracking</div>
+              <div class="card-title">Price &amp; ATH Tracking</div>
               <div class="stat-row"><span>All-Time High</span><strong id="statAth" class="mono">$152.89</strong></div>
               <div class="stat-row"><span>% From ATH</span><strong id="statPctAth" class="mono down">-12.2%</strong></div>
               <div class="stat-row"><span>Time Since ATH</span><strong id="statTimeAth" class="mono">—</strong></div>
@@ -132,7 +116,7 @@
             </div>
 
             <div class="stat-card">
-              <div id="specificTitle" class="card-title">Fundamental & Range Stats</div>
+              <div id="specificTitle" class="card-title">Fundamental &amp; Range Stats</div>
               <div id="specificRows" class="stat-list"></div>
             </div>
           </div>
@@ -173,6 +157,27 @@
         </div>
       </div>
     </section>
+  </div>
+
+  <!-- Watchlist Popup Modal (opened from ☰ List button on left of top ticker strip) -->
+  <div id="watchlistModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-watchlist">
+      <div class="row-between">
+        <h3>Watchlist</h3>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button id="openAddModalBtn" class="btn-mini">+ Add Asset</button>
+          <button id="closeWatchlistBtn" class="btn-ghost">✕</button>
+        </div>
+      </div>
+      <div class="filter-tabs" id="assetTabs">
+        <button data-type="ALL" class="tab active">All</button>
+        <button data-type="Stock" class="tab">Stocks</button>
+        <button data-type="ETF" class="tab">ETFs</button>
+        <button data-type="Commodity" class="tab">Commodities</button>
+        <button data-type="Crypto" class="tab">Crypto</button>
+      </div>
+      <div id="watchlistRows" class="watchlist-scroll modal-wl-scroll"></div>
+    </div>
   </div>
 
   <!-- Chart Settings Popup Modal (opened from ⚙️ cog icon) -->
