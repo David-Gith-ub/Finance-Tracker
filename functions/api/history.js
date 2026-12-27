@@ -20,16 +20,9 @@ export async function onRequestGet(context) {
   let raw = null;
   const nowSec = Math.floor(Date.now() / 1000);
 
-  // Use period1/period2 for 1wk and 1mo so Yahoo returns TRUE full-history weekly candles back to inception
-  // without silently coarsening 1wk into 1mo, and 10y for 1d so scrolling left on daily stays crisp!
-  let queryStr;
-  if (interval === '1d') {
-    queryStr = `range=10y&interval=1d&includePrePost=false`;
-  } else if (interval === '1wk') {
-    queryStr = `period1=0&period2=${nowSec}&interval=1wk&includePrePost=false`;
-  } else {
-    queryStr = `period1=0&period2=${nowSec}&interval=1mo&includePrePost=false`;
-  }
+  // Use period1=1 (Jan 1, 1970 — truthy so Yahoo never falls back to a 10y default!)
+  // for 1d, 1wk, and 1mo so users can scroll all the way back to inception at any candle duration.
+  const queryStr = `period1=1&period2=${nowSec}&interval=${encodeURIComponent(interval)}&includePrePost=false`;
 
   for (const host of hosts) {
     try {

@@ -185,12 +185,10 @@ window.PulseData = {
       return existing;
     }
 
-    const range = interval === '1d' ? '5y' : (interval === '1wk' ? '10y' : 'max');
-
-    // 1. Try Cloudflare Worker /api/history
+    // 1. Try Cloudflare Worker /api/history (full inception history for every candle interval)
     if (location.protocol.startsWith('http')) {
       try {
-        const res = await fetch(`/api/history?symbol=${encodeURIComponent(asset.yahooSymbol)}&range=${range}&interval=${interval}`);
+        const res = await fetch(`/api/history?symbol=${encodeURIComponent(asset.yahooSymbol)}&range=full&interval=${interval}&v=2`);
         if (res.ok) {
           const data = await res.json();
           if (data && Array.isArray(data.candles) && data.candles.length > 5) {
