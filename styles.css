@@ -409,16 +409,19 @@ button { font-family: inherit; cursor: pointer; }
 .opt-pill input[type="checkbox"] { display: none; }
 .opt-pill:has(input:checked) { background: var(--surface-2); border-color: var(--primary); color: var(--text); }
 .options-strip .reordering,
-.quick-strip .reordering {
-  transform: scale(1.08);
+.quick-strip .reordering,
+.watchlist-scroll .reordering {
+  transform: scale(1.04);
   border-color: var(--primary) !important;
   box-shadow: 0 0 0 2px var(--primary), 0 4px 12px rgba(0, 0, 0, 0.45);
   z-index: 10;
   cursor: grabbing;
   opacity: 0.96;
+  background: var(--surface-2);
 }
 .options-strip.reorder-active,
-.quick-strip.reorder-active {
+.quick-strip.reorder-active,
+.watchlist-scroll.reorder-active {
   touch-action: none;
 }
 

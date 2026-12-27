@@ -137,11 +137,7 @@
         const btn = document.createElement('button');
         btn.className = `quick-chip ${a.symbol === state.activeSymbol ? 'active' : ''}`;
         btn.dataset.symbol = a.symbol;
-        btn.innerHTML = `
-          <strong class="mono">${a.symbol}</strong>
-          <span class="mono">$${a.price.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
-          <span class="mono ${a.change >= 0 ? 'up' : 'down'}">${a.change >= 0 ? '+' : ''}${a.change}%</span>
-        `;
+        btn.innerHTML = `<strong class="mono">${a.symbol}</strong>`;
         btn.onclick = () => selectAsset(a.symbol);
         strip.appendChild(btn);
       });
@@ -160,6 +156,7 @@
         const isSel = a.symbol === state.activeSymbol;
         const row = document.createElement('div');
         row.className = `wl-row ${isSel ? 'selected' : ''}`;
+        row.dataset.symbol = a.symbol;
         row.innerHTML = `
           <div>
             <div><span class="wl-sym mono">${a.symbol}</span><span class="wl-type">${a.type}</span></div>
@@ -590,8 +587,8 @@
     }
   };
 
-  // Reusable Long-Press (~650ms) Drag-to-Reorder for Horizontal Strips (Options Strip + Top Ticker Strip)
-  function enableStripReorder(strip, itemSelector, idAttr, onOrderSaved) {
+  // Reusable Long-Press (~650ms) Drag-to-Reorder for Horizontal ('x') or Vertical ('y') Lists
+  function enableStripReorder(strip, itemSelector, idAttr, onOrderSaved, axis = 'x') {
     if (!strip) return;
     let holdTimer = null;
     let dragItem = null;
@@ -627,17 +624,23 @@
       e.preventDefault();
 
       const sRect = strip.getBoundingClientRect();
-      if (clientX < sRect.left + 36) strip.scrollLeft -= 10;
-      else if (clientX > sRect.right - 36) strip.scrollLeft += 10;
+      if (axis === 'x') {
+        if (clientX < sRect.left + 36) strip.scrollLeft -= 10;
+        else if (clientX > sRect.right - 36) strip.scrollLeft += 10;
+      } else {
+        if (clientY < sRect.top + 36) strip.scrollTop -= 10;
+        else if (clientY > sRect.bottom - 36) strip.scrollTop += 10;
+      }
 
       const siblings = Array.from(strip.children).filter(el => el !== dragItem);
       for (const sib of siblings) {
         const r = sib.getBoundingClientRect();
-        const midX = r.left + r.width / 2;
-        if (clientX < midX && dragItem.compareDocumentPosition(sib) & Node.DOCUMENT_POSITION_PRECEDING) {
+        const pos = axis === 'x' ? clientX : clientY;
+        const mid = axis === 'x' ? (r.left + r.width / 2) : (r.top + r.height / 2);
+        if (pos < mid && dragItem.compareDocumentPosition(sib) & Node.DOCUMENT_POSITION_PRECEDING) {
           strip.insertBefore(dragItem, sib);
           break;
-        } else if (clientX > midX && dragItem.compareDocumentPosition(sib) & Node.DOCUMENT_POSITION_FOLLOWING) {
+        } else if (pos > mid && dragItem.compareDocumentPosition(sib) & Node.DOCUMENT_POSITION_FOLLOWING) {
           strip.insertBefore(dragItem, sib.nextSibling);
           break;
         }
@@ -681,7 +684,7 @@
     }, true);
   }
 
-  // 1. Options Strip Reorder
+  // 1. Options Strip Reorder (Horizontal)
   (function initOptionsStripReorder() {
     const ORDER_KEY = 'pulseath_opts_order_v1';
     const strip = document.getElementById('chartOptionsStrip');
@@ -697,10 +700,10 @@
     } catch (_) {}
     enableStripReorder(strip, '#chartOptionsStrip > [data-opt-id]', 'data-opt-id', (order) => {
       try { localStorage.setItem(ORDER_KEY, JSON.stringify(order)); } catch (_) {}
-    });
+    }, 'x');
   })();
 
-  // 2. Top Horizontal Ticker Strip Reorder (also syncs & persists Watchlist order!)
+  // 2. Top Horizontal Ticker Strip Reorder (Horizontal -> syncs Watchlist)
   enableStripReorder(
     document.getElementById('quickTickerStrip'),
     '#quickTickerStrip > .quick-chip',
@@ -708,7 +711,20 @@
     (symbolOrder) => {
       window.PulseData.reorderAssets(symbolOrder);
       renderWatchlist();
-    }
+    },
+    'x'
+  );
+
+  // 3. Watchlist Modal Reorder (Vertical -> syncs Top Ticker Strip)
+  enableStripReorder(
+    document.getElementById('watchlistRows'),
+    '#watchlistRows > .wl-row',
+    'data-symbol',
+    (symbolOrder) => {
+      window.PulseData.reorderAssets(symbolOrder);
+      renderQuickStrip();
+    },
+    'y'
   );
 
   // Initial Load

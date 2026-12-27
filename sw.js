@@ -1,5 +1,5 @@
 // PulseATH Minimal Network-First Service Worker (enables standalone PWA installation)
-const CACHE_NAME = 'pulseath-shell-v7';
+const CACHE_NAME = 'pulseath-shell-v8';
 const SHELL_ASSETS = ['/', '/index.html', '/styles.css', '/data.js', '/chart.js', '/alerts.js', '/app.js', '/manifest.json', '/icon.svg', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {
