@@ -14,7 +14,9 @@
     viewStartT: null,
     viewEndT: null,
     isLog: false,
-    showCompare: false,
+    compareSymbol: null, // Any symbol selected via Compare modal
+    compareAssetObj: null,
+    recentSymbols: JSON.parse(localStorage.getItem('pulseath_recent_v1') || '["MSFT","NVDA","SPY","BTC"]'),
     theme: localStorage.getItem('pulseath_theme') || 'dark',
     fetchPending: {}
   };
@@ -223,9 +225,8 @@
     chgEl.textContent = `${displayPct >= 0 ? '+' : ''}${displayPct.toFixed(2)}%`;
     chgEl.className = `price-change ${displayPct >= 0 ? 'up' : 'down'}`;
 
-    const spyAsset = window.PulseData.assets.find(x => x.symbol === 'SPY');
-    const cmpWin = (state.showCompare && spyAsset && state.viewStartT && state.viewEndT)
-      ? window.PulseData.getVisibleWindow(spyAsset, state.viewStartT, state.viewEndT, state.candleDuration)
+    const cmpWin = (state.compareAssetObj && state.viewStartT && state.viewEndT)
+      ? window.PulseData.getVisibleWindow(state.compareAssetObj, state.viewStartT, state.viewEndT, state.candleDuration)
       : null;
 
     const showRsi = document.getElementById('chkRsiIntegrated').checked;
@@ -240,7 +241,7 @@
       {
         style: document.getElementById('chartStyle').value,
         isLog: state.isLog,
-        showCompare: state.showCompare,
+        compareSymbol: state.compareSymbol,
         compareCandles: cmpWin ? cmpWin.candles : null,
         showAth: document.getElementById('chkAthLine').checked,
         showDrawdown: document.getElementById('chkDrawdownLine').checked,
@@ -263,9 +264,8 @@
     // Load the active resolution AND full '1mo' max history in parallel so true ATH + inception are always accurate!
     const jobs = [window.PulseData.fetchHistory(asset, neededInt)];
     if (neededInt !== '1mo') jobs.push(window.PulseData.fetchHistory(asset, '1mo'));
-    if (state.showCompare) {
-      const spy = window.PulseData.assets.find(x => x.symbol === 'SPY');
-      if (spy) jobs.push(window.PulseData.fetchHistory(spy, neededInt));
+    if (state.compareAssetObj) {
+      jobs.push(window.PulseData.fetchHistory(state.compareAssetObj, neededInt));
     }
     await Promise.all(jobs);
 
@@ -279,6 +279,8 @@
 
   async function selectAsset(symbol) {
     state.activeSymbol = symbol;
+    state.recentSymbols = [symbol, ...state.recentSymbols.filter(s => s !== symbol)].slice(0, 6);
+    try { localStorage.setItem('pulseath_recent_v1', JSON.stringify(state.recentSymbols)); } catch (_) {}
     state.viewStartT = null;
     state.viewEndT = null;
     const a = getActiveAsset();
@@ -426,12 +428,112 @@
     e.currentTarget.classList.toggle('active', state.isLog);
     renderMain();
   };
-  document.getElementById('toggleCompare').onclick = async (e) => {
-    state.showCompare = !state.showCompare;
-    e.currentTarget.classList.toggle('active', state.showCompare);
-    if (state.showCompare) await loadAssetHistory(getActiveAsset(), false);
-    else renderMain();
+  // Compare Asset Search Popup (compare against any watchlist, recent, or typed ticker)
+  const compareModal = document.getElementById('compareModal');
+  const compareSearchInput = document.getElementById('compareSearchInput');
+  const compareBtn = document.getElementById('toggleCompare');
+  const clearCompareBtn = document.getElementById('clearCompareBtn');
+
+  function syncCompareButton() {
+    if (state.compareSymbol) {
+      compareBtn.textContent = `Cmp: ${state.compareSymbol}`;
+      compareBtn.classList.add('active');
+      clearCompareBtn.classList.remove('hidden');
+    } else {
+      compareBtn.textContent = '+ Compare';
+      compareBtn.classList.remove('active');
+      clearCompareBtn.classList.add('hidden');
+    }
+  }
+
+  async function applyCompareSymbol(symRaw) {
+    const sym = (symRaw || '').trim().toUpperCase();
+    if (!sym || sym === state.activeSymbol) {
+      compareModal.classList.add('hidden');
+      return;
+    }
+    let targetObj = window.PulseData.assets.find(a => a.symbol === sym);
+    if (!targetObj) {
+      targetObj = {
+        symbol: sym,
+        yahooSymbol: sym,
+        name: sym,
+        type: 'Stock',
+        price: 0, change: 0, ath: 0, maxYears: 20, specific: []
+      };
+    }
+    state.compareSymbol = targetObj.symbol;
+    state.compareAssetObj = targetObj;
+    syncCompareButton();
+    compareModal.classList.add('hidden');
+    await loadAssetHistory(getActiveAsset(), false);
+  }
+
+  function renderCompareModalList() {
+    const q = compareSearchInput.value.trim().toLowerCase();
+
+    // Recently Viewed chips
+    const recentWrap = document.getElementById('compareRecentSection');
+    const recentChips = document.getElementById('compareRecentChips');
+    const recents = state.recentSymbols.filter(s => s !== state.activeSymbol && (!q || s.toLowerCase().includes(q)));
+    if (recents.length) {
+      recentWrap.classList.remove('hidden');
+      recentChips.innerHTML = '';
+      recents.forEach(sym => {
+        const b = document.createElement('button');
+        b.className = `quick-chip ${state.compareSymbol === sym ? 'active' : ''}`;
+        b.innerHTML = `<strong class="mono">${sym}</strong>`;
+        b.onclick = () => applyCompareSymbol(sym);
+        recentChips.appendChild(b);
+      });
+    } else {
+      recentWrap.classList.add('hidden');
+    }
+
+    // Watchlist rows
+    const listEl = document.getElementById('compareAssetRows');
+    listEl.innerHTML = '';
+    window.PulseData.assets
+      .filter(a => a.symbol !== state.activeSymbol && (!q || a.symbol.toLowerCase().includes(q) || a.name.toLowerCase().includes(q)))
+      .forEach(a => {
+        const row = document.createElement('div');
+        row.className = `wl-row ${state.compareSymbol === a.symbol ? 'selected' : ''}`;
+        row.innerHTML = `
+          <div>
+            <div><span class="wl-sym mono">${a.symbol}</span><span class="wl-type">${a.type}</span></div>
+            <div class="wl-name">${a.name}</div>
+          </div>
+          <div class="wl-right mono">
+            <div><strong>$${a.price.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></div>
+          </div>
+        `;
+        row.onclick = () => applyCompareSymbol(a.symbol);
+        listEl.appendChild(row);
+      });
+  }
+
+  compareBtn.onclick = () => {
+    compareSearchInput.value = '';
+    renderCompareModalList();
+    compareModal.classList.remove('hidden');
+    setTimeout(() => compareSearchInput.focus(), 50);
   };
+  document.getElementById('closeCompareBtn').onclick = () => compareModal.classList.add('hidden');
+  compareModal.addEventListener('click', (e) => {
+    if (e.target === compareModal) compareModal.classList.add('hidden');
+  });
+  clearCompareBtn.onclick = () => {
+    state.compareSymbol = null;
+    state.compareAssetObj = null;
+    syncCompareButton();
+    compareModal.classList.add('hidden');
+    renderMain();
+  };
+  compareSearchInput.oninput = renderCompareModalList;
+  document.getElementById('compareCustomBtn').onclick = () => applyCompareSymbol(compareSearchInput.value);
+  compareSearchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') applyCompareSymbol(compareSearchInput.value);
+  });
   const searchInputEl = document.getElementById('searchInput');
   searchInputEl.oninput = () => {
     renderQuickStrip();

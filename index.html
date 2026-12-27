@@ -118,7 +118,7 @@
           <label data-opt-id="vol" class="opt-pill"><input type="checkbox" id="chkVolume" checked /><span class="dot dot-vol"></span>Volume</label>
           <label data-opt-id="rsi" class="opt-pill"><input type="checkbox" id="chkRsiIntegrated" checked /><span class="dot dot-rsi"></span>RSI</label>
           <button id="toggleLog" data-opt-id="log" class="opt-btn">LOG</button>
-          <button id="toggleCompare" data-opt-id="cmp" class="opt-btn">+Cmp SPY</button>
+          <button id="toggleCompare" data-opt-id="cmp" class="opt-btn">+ Compare</button>
           <button id="resetPanBtn" data-opt-id="present" class="opt-btn">Present ⏭</button>
           <button id="themeToggleBtn" data-opt-id="theme" class="opt-btn">☀️ Light</button>
         </div>
@@ -208,6 +208,29 @@
         <button data-type="Crypto" class="tab">Crypto</button>
       </div>
       <div id="watchlistRows" class="watchlist-scroll modal-wl-scroll"></div>
+    </div>
+  </div>
+
+  <!-- Compare Asset Search Modal -->
+  <div id="compareModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-watchlist">
+      <div class="row-between">
+        <h3>Compare With Asset</h3>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button id="clearCompareBtn" class="btn-mini hidden">Clear</button>
+          <button id="closeCompareBtn" class="btn-ghost">✕</button>
+        </div>
+      </div>
+      <div class="row-between">
+        <input id="compareSearchInput" type="search" placeholder="Search watchlist or type any ticker (e.g. TSLA, BTC)..." class="compare-search-input" autocomplete="off" />
+        <button id="compareCustomBtn" class="btn-primary btn-sm">Go</button>
+      </div>
+      <div id="compareRecentSection" class="hidden">
+        <div class="muted-label" style="margin-bottom:4px;">RECENTLY VIEWED</div>
+        <div id="compareRecentChips" class="compare-recent-chips"></div>
+      </div>
+      <div class="muted-label">WATCHLIST</div>
+      <div id="compareAssetRows" class="watchlist-scroll modal-wl-scroll"></div>
     </div>
   </div>
 

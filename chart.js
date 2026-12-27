@@ -359,22 +359,22 @@ window.PulseChart = {
       out += `<polyline points="${pts}" fill="none" stroke="var(--chart-rsi)" stroke-width="1.9" opacity="0.9"/>`;
     }
 
-    // 6. Real SMA 50 & SMA 200 (calm, softer semi-transparent solid lines)
+    // 6. Real SMA 50 & SMA 200 (balanced middle-ground opacity)
     if (options.showSma50) {
       const pts = candles
         .map((c, i) => (c.sma50 != null && c.sma50 >= minVal && c.sma50 <= maxVal) ? `${getX(i)},${mapY(c.sma50)}` : null)
         .filter(Boolean).join(' ');
-      if (pts) out += `<polyline points="${pts}" fill="none" stroke="var(--sma50)" stroke-width="1.5" opacity="0.65"/>`;
+      if (pts) out += `<polyline points="${pts}" fill="none" stroke="var(--sma50)" stroke-width="1.55" opacity="0.72"/>`;
     }
     if (options.showSma200) {
       const pts = candles
         .map((c, i) => (c.sma200 != null && c.sma200 >= minVal && c.sma200 <= maxVal) ? `${getX(i)},${mapY(c.sma200)}` : null)
         .filter(Boolean).join(' ');
-      if (pts) out += `<polyline points="${pts}" fill="none" stroke="var(--sma200)" stroke-width="1.5" opacity="0.52"/>`;
+      if (pts) out += `<polyline points="${pts}" fill="none" stroke="var(--sma200)" stroke-width="1.5" opacity="0.60"/>`;
     }
 
-    // 7. Real SPY Compare Overlay (transparent solid line)
-    if (options.showCompare && options.compareCandles && options.compareCandles.length > 2) {
+    // 7. Real Custom Asset Compare Overlay (transparent solid line)
+    if (options.compareSymbol && options.compareCandles && options.compareCandles.length > 2) {
       const cmp = options.compareCandles;
       const baseAsset = candles[0].close;
       const baseCmp = cmp[0].close;
@@ -384,13 +384,11 @@ window.PulseChart = {
         const clampedY = Math.min(priceBottom - 2, Math.max(priceTop + 2, mapY(equivPrice)));
         return `${getX(i)},${clampedY}`;
       }).join(' ');
-      out += `<polyline points="${cmpPts}" fill="none" stroke="var(--compare)" stroke-width="1.6" opacity="0.65"/>`;
-      out += `<text x="12" y="${priceTop + 14}" fill="var(--compare)" font-size="11" font-family="system-ui, sans-serif" opacity="0.85">Compare: SPY</text>`;
+      out += `<polyline points="${cmpPts}" fill="none" stroke="var(--compare)" stroke-width="1.65" opacity="0.72"/>`;
+      out += `<text x="12" y="${priceTop + 14}" fill="var(--compare)" font-size="11" font-weight="600" font-family="system-ui, sans-serif" opacity="0.9">Compare: ${options.compareSymbol}</text>`;
     }
 
-    // 8. Show ALL Significant Drawdowns in the Visible Area:
-    //    - Top 2 largest drawdowns ALWAYS show their red % badge
-    //    - All other drawdowns show as an interactive red dot that reveals its % badge when selected
+    // 8. Drawdown Highlighted Red Fill Underneath the ATH Line (no bold red outline above candles)
     if (options.showDrawdown && sigRegimes.length) {
       const placedBoxes = [];
       const ordered = [...sigRegimes].sort((a, b) => a.maxDdPct - b.maxDdPct);
@@ -402,12 +400,11 @@ window.PulseChart = {
 
         const ddIndices = [];
         for (let i = r.peakIdx; i <= r.endIdx; i++) ddIndices.push(i);
-        const peakCeilY = peakYs[r.peakIdx] - 2;
-        const ddPts = ddIndices.map(i => `${getX(i)},${peakYs[i] - 2}`).join(' ');
+        const peakCeilY = peakYs[r.peakIdx];
+        const ddPts = ddIndices.map(i => `${getX(i)},${peakYs[i]}`).join(' ');
         const athCeilPts = ddIndices.slice().reverse().map(i => `${getX(i)},${peakCeilY}`).join(' ');
 
-        out += `<polygon points="${ddPts} ${athCeilPts}" fill="var(--chart-down)" opacity="0.09"/>`;
-        out += `<polyline points="${ddPts}" fill="none" stroke="var(--chart-down)" stroke-width="1.5" opacity="0.7" stroke-linejoin="round" stroke-linecap="round"/>`;
+        out += `<polygon points="${ddPts} ${athCeilPts}" fill="var(--chart-down)" opacity="0.14"/>`;
 
         const lowX = getX(r.troughIdx);
         const lowY = Math.min(priceBottom - 2, mapY(candles[r.troughIdx].low));
