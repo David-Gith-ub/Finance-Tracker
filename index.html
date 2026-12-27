@@ -64,7 +64,7 @@
         <svg id="unifiedChartSvg" class="chart-svg"></svg>
       </div>
 
-      <!-- UNDER THE CHART: Clean Timeframe Row + Custom Button + Cog Settings Button -->
+      <!-- UNDER THE CHART: Single-Line Timeframes + Single-Line Scrollable Options Strip -->
       <div class="chart-under-controls">
         <div class="timeline-footer">
           <div class="timeframe-buttons" id="timeframes">
@@ -77,7 +77,6 @@
             <button data-years="10" class="tf-btn">10Y</button>
             <button data-years="ALL" class="tf-btn">Max</button>
             <button id="customSpanBtn" class="tf-btn tf-custom-btn">Custom</button>
-            <button id="openChartSettingsBtn" class="tf-btn tf-cog-btn" title="Chart Settings">⚙️</button>
           </div>
         </div>
 
@@ -96,6 +95,32 @@
             <input id="customTimelineSlider" type="range" min="1" max="27" value="6" class="timeline-slider flex-1" />
             <span id="customTimelineReadout" class="timeline-readout">6 Years</span>
           </div>
+        </div>
+
+        <!-- Single-Line Scrollable Chart Options Strip -->
+        <div class="options-strip" id="chartOptionsStrip">
+          <select id="chartStyle" class="opt-select" title="Chart Style">
+            <option value="candles">Candle</option>
+            <option value="heikin">Heikin</option>
+            <option value="line">Line</option>
+            <option value="area">Area</option>
+          </select>
+          <select id="candleDuration" class="opt-select" title="Candle Duration">
+            <option value="auto" selected>Tick: Auto</option>
+            <option value="1d">1 Day</option>
+            <option value="1wk">1 Week</option>
+            <option value="1mo">1 Month</option>
+          </select>
+          <label class="opt-pill"><input type="checkbox" id="chkAthLine" checked /><span class="dot dot-ath"></span>ATH</label>
+          <label class="opt-pill"><input type="checkbox" id="chkDrawdownLine" checked /><span class="dot dot-dd"></span>Drawdown</label>
+          <label class="opt-pill"><input type="checkbox" id="chkSma50" checked /><span class="dot dot-sma50"></span>SMA 50</label>
+          <label class="opt-pill"><input type="checkbox" id="chkSma200" /><span class="dot dot-sma200"></span>SMA 200</label>
+          <label class="opt-pill"><input type="checkbox" id="chkVolume" checked /><span class="dot dot-vol"></span>Volume</label>
+          <label class="opt-pill"><input type="checkbox" id="chkRsiIntegrated" checked /><span class="dot dot-rsi"></span>RSI</label>
+          <button id="toggleLog" class="opt-btn">LOG</button>
+          <button id="toggleCompare" class="opt-btn">+Cmp SPY</button>
+          <button id="resetPanBtn" class="opt-btn">Present ⏭</button>
+          <button id="themeToggleBtn" class="opt-btn">☀️ Light</button>
         </div>
       </div>
     </main>
@@ -183,61 +208,6 @@
         <button data-type="Crypto" class="tab">Crypto</button>
       </div>
       <div id="watchlistRows" class="watchlist-scroll modal-wl-scroll"></div>
-    </div>
-  </div>
-
-  <!-- Chart Settings Popup Modal (opened from ⚙️ cog icon) -->
-  <div id="chartSettingsModal" class="modal-backdrop hidden">
-    <div class="modal-card">
-      <div class="row-between">
-        <h3>Chart Settings</h3>
-        <button id="closeChartSettingsBtn" class="btn-ghost">✕</button>
-      </div>
-
-      <div class="modal-fields">
-        <div class="grid-2">
-          <label>Chart Style
-            <select id="chartStyle">
-              <option value="candles">Candle</option>
-              <option value="heikin">Heikin-Ashi</option>
-              <option value="line">Line</option>
-              <option value="area">Area</option>
-            </select>
-          </label>
-          <label>Candle Duration
-            <select id="candleDuration">
-              <option value="auto" selected>Tick: Auto</option>
-              <option value="1d">Tick: 1 Day</option>
-              <option value="1wk">Tick: 1 Week</option>
-              <option value="1mo">Tick: 1 Month</option>
-            </select>
-          </label>
-        </div>
-
-        <div class="settings-toggles-row">
-          <button id="toggleLog" class="ctrl-btn flex-1">LOG Scale</button>
-          <button id="toggleCompare" class="ctrl-btn flex-1">+ Compare SPY</button>
-        </div>
-
-        <div class="settings-toggles-row">
-          <button id="themeToggleBtn" class="ctrl-btn w-full">☀️ Switch to Light Mode</button>
-        </div>
-
-        <div class="settings-section-title">Overlays &amp; Indicators</div>
-        <div class="settings-check-grid">
-          <label class="ind-toggle"><input type="checkbox" id="chkAthLine" checked /> <span class="dot dot-ath"></span>ATH Line</label>
-          <label class="ind-toggle"><input type="checkbox" id="chkDrawdownLine" checked /> <span class="dot dot-dd"></span>ATH Drawdown</label>
-          <label class="ind-toggle"><input type="checkbox" id="chkSma50" checked /> <span class="dot dot-sma50"></span>SMA 50</label>
-          <label class="ind-toggle"><input type="checkbox" id="chkSma200" /> <span class="dot dot-sma200"></span>SMA 200</label>
-          <label class="ind-toggle"><input type="checkbox" id="chkVolume" checked /> <span class="dot dot-vol"></span>Volume</label>
-          <label class="ind-toggle"><input type="checkbox" id="chkRsiIntegrated" checked /> <span class="dot dot-rsi"></span>RSI (Bottom)</label>
-        </div>
-      </div>
-
-      <div class="row-between">
-        <button id="resetPanBtn" class="btn-ghost">Jump to Present</button>
-        <button id="doneChartSettingsBtn" class="btn-primary">Done</button>
-      </div>
     </div>
   </div>
 

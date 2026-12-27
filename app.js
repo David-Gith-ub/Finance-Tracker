@@ -22,7 +22,7 @@
   function applyTheme() {
     document.documentElement.setAttribute('data-theme', state.theme);
     const btn = document.getElementById('themeToggleBtn');
-    if (btn) btn.textContent = state.theme === 'dark' ? '☀️ Switch to Light Mode' : '🌙 Switch to Dark Mode';
+    if (btn) btn.textContent = state.theme === 'dark' ? '☀️ Light' : '🌙 Dark';
     try { localStorage.setItem('pulseath_theme', state.theme); } catch (_) {}
   }
 
@@ -36,7 +36,7 @@
     return `${months[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
   }
 
-  function setViewportFromYears(years) {
+  function setViewportFromYears(years, preserveCenter = false) {
     const a = getActiveAsset();
     const prefInt = window.PulseData.resolveInterval(years, state.candleDuration);
     const bounds = window.PulseData.getFullTimeBounds(a, prefInt);
@@ -46,8 +46,28 @@
       state.viewEndT = null;
       return;
     }
-    state.viewEndT = bounds.maxT;
-    state.viewStartT = Math.max(bounds.minT, bounds.maxT - years * SEC_YEAR);
+
+    const newSpan = Math.min(bounds.maxT - bounds.minT, years * SEC_YEAR);
+
+    // If scrolled back in time and preserveCenter is true, zoom around the center of the currently visible window!
+    if (preserveCenter && state.viewStartT && state.viewEndT && (bounds.maxT - state.viewEndT) > 14 * SEC_DAY) {
+      const centerT = (state.viewStartT + state.viewEndT) / 2;
+      let newStart = centerT - newSpan / 2;
+      let newEnd = centerT + newSpan / 2;
+      if (newEnd > bounds.maxT) {
+        newEnd = bounds.maxT;
+        newStart = Math.max(bounds.minT, newEnd - newSpan);
+      }
+      if (newStart < bounds.minT) {
+        newStart = bounds.minT;
+        newEnd = Math.min(bounds.maxT, newStart + newSpan);
+      }
+      state.viewStartT = newStart;
+      state.viewEndT = newEnd;
+    } else {
+      state.viewEndT = bounds.maxT;
+      state.viewStartT = Math.max(bounds.minT, bounds.maxT - newSpan);
+    }
   }
 
   function updateTimelineReadout() {
@@ -268,25 +288,17 @@
     await loadAssetHistory(a, true);
   }
 
-  // Bind Interactive Left/Right Pan & 1:1 Resize Re-render (no wheel/pinch zoom)
+  // Bind Interactive Left/Right Pan & 1:1 Resize Re-render
   window.PulseChart.bindInteractions(document.getElementById('unifiedChartSvg'), {
     onPan: handlePan,
     onResize: () => renderMain()
   });
 
-  // Chart Settings Cog Popup Modal
-  const settingsModal = document.getElementById('chartSettingsModal');
-  document.getElementById('openChartSettingsBtn').onclick = () => settingsModal.classList.remove('hidden');
-  document.getElementById('closeChartSettingsBtn').onclick = () => settingsModal.classList.add('hidden');
-  document.getElementById('doneChartSettingsBtn').onclick = () => settingsModal.classList.add('hidden');
-  settingsModal.addEventListener('click', (e) => {
-    if (e.target === settingsModal) settingsModal.classList.add('hidden');
-  });
+  // Jump Back to Present Button in Options Strip
   document.getElementById('resetPanBtn').onclick = () => {
-    setViewportFromYears(state.years);
+    setViewportFromYears(state.years, false);
     updateTimelineReadout();
     renderMain();
-    settingsModal.classList.add('hidden');
   };
 
   // Candle Duration Selector (Auto / 1 Day / 1 Week / 1 Month)
@@ -314,9 +326,9 @@
     clearActiveTfButtons();
     customBtn.classList.add('active');
     customBtn.textContent = labelText;
-    setViewportFromYears(state.years);
+    setViewportFromYears(state.years, true);
     updateTimelineReadout();
-    await loadAssetHistory(a, true);
+    await loadAssetHistory(a, false);
   }
 
   customSlider.oninput = async (e) => {
@@ -337,7 +349,7 @@
     customDrawer.classList.add('hidden');
   };
 
-  // Timeline Segment Buttons
+  // Timeline Segment Buttons (center-anchored when scrolled back in time!)
   document.querySelectorAll('#timeframes .tf-btn[data-years]').forEach(btn => {
     btn.onclick = async () => {
       const a = getActiveAsset();
@@ -347,9 +359,10 @@
       btn.classList.add('active');
       customBtn.textContent = 'Custom';
       customDrawer.classList.add('hidden');
-      setViewportFromYears(state.years);
+      const keepCenter = btn.dataset.years !== 'ALL';
+      setViewportFromYears(state.years, keepCenter);
       updateTimelineReadout();
-      await loadAssetHistory(a, true);
+      await loadAssetHistory(a, false);
     };
   });
 
