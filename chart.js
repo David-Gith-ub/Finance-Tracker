@@ -320,15 +320,16 @@ window.PulseChart = {
       }
     }
 
-    // 4. Top 2 Highest ATH Dots Only (dotted line removed; only highest ATH shows price badge)
+    // 4. Top 2 Most Dramatic ATH Dots Only (paired with the 2 deepest drawdowns; price badge on the higher of the two)
     if (options.showAth && sigRegimes.length) {
-      const topTwoAth = [...sigRegimes].sort((a, b) => b.peakHigh - a.peakHigh).slice(0, 2);
-      topTwoAth.forEach((r, idx) => {
+      const topTwoDramatic = [...sigRegimes].sort((a, b) => a.maxDdPct - b.maxDdPct).slice(0, 2);
+      const highestOfTwo = topTwoDramatic.reduce((a, b) => (b.peakHigh > a.peakHigh ? b : a), topTwoDramatic[0]);
+      topTwoDramatic.forEach((r) => {
         const x1 = getX(r.peakIdx);
         const y = peakYs[r.peakIdx];
         out += `<circle cx="${x1}" cy="${y}" r="3.4" fill="var(--chart-ath)" stroke="var(--bg)" stroke-width="1.2"/>`;
 
-        if (idx === 0) {
+        if (r === highestOfTwo) {
           const peakStr = `ATH $${r.peakHigh.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
           const badgeW = peakStr.length * 6.8 + 10;
           const lblX = Math.max(4, Math.min(rightAxisX - badgeW - 4, x1 - badgeW / 2));
