@@ -404,7 +404,11 @@ button { font-family: inherit; cursor: pointer; }
   user-select: none;
 }
 .opt-select { color: var(--text); outline: none; }
-.opt-btn:hover, .opt-pill:hover { border-color: var(--primary); }
+.opt-btn, .opt-pill { outline: none; -webkit-tap-highlight-color: transparent; }
+.opt-btn:focus, .opt-pill:focus { outline: none; }
+@media (hover: hover) and (pointer: fine) {
+  .opt-btn:hover, .opt-pill:hover { border-color: var(--primary); }
+}
 .opt-btn.active { background: var(--surface-2); border-color: var(--primary); color: var(--primary); }
 .opt-pill input[type="checkbox"] { display: none; }
 .opt-pill:has(input:checked) { background: var(--surface-2); border-color: var(--primary); color: var(--text); }

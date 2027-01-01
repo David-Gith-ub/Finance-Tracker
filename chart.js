@@ -270,7 +270,13 @@ window.PulseChart = {
       ? regimes.reduce((a, b) => (b.maxDdPct < a.maxDdPct ? b : a), regimes[0])
       : null;
 
-    let out = '';
+    let out = `<defs>
+      <linearGradient id="ddFadeGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="var(--chart-down)" stop-opacity="0.01"/>
+        <stop offset="65%" stop-color="var(--chart-down)" stop-opacity="0.14"/>
+        <stop offset="100%" stop-color="var(--chart-down)" stop-opacity="0.26"/>
+      </linearGradient>
+    </defs>`;
 
     // 1. Clean Edge-to-Edge Price Gridlines & Tightly Positioned Right Y-Axis Numbers
     yTicks.forEach(val => {
@@ -314,17 +320,15 @@ window.PulseChart = {
       }
     }
 
-    // 4. Significant ATH Dotted Gold Lines (muted warm gold, only highest ATH shows price badge)
+    // 4. Top 2 Highest ATH Dots Only (dotted line removed; only highest ATH shows price badge)
     if (options.showAth && sigRegimes.length) {
-      const highestSig = sigRegimes.reduce((a, b) => (b.peakHigh > a.peakHigh ? b : a), sigRegimes[0]);
-      sigRegimes.forEach(r => {
+      const topTwoAth = [...sigRegimes].sort((a, b) => b.peakHigh - a.peakHigh).slice(0, 2);
+      topTwoAth.forEach((r, idx) => {
         const x1 = getX(r.peakIdx);
-        const x2 = getX(r.endIdx);
         const y = peakYs[r.peakIdx];
-        out += `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="var(--chart-ath)" stroke-dasharray="4 3" stroke-width="1.25" opacity="0.8"/>`;
-        out += `<circle cx="${x1}" cy="${y}" r="3" fill="var(--chart-ath)" stroke="var(--bg)" stroke-width="1.1"/>`;
+        out += `<circle cx="${x1}" cy="${y}" r="3.4" fill="var(--chart-ath)" stroke="var(--bg)" stroke-width="1.2"/>`;
 
-        if (r === highestSig) {
+        if (idx === 0) {
           const peakStr = `ATH $${r.peakHigh.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
           const badgeW = peakStr.length * 6.8 + 10;
           const lblX = Math.max(4, Math.min(rightAxisX - badgeW - 4, x1 - badgeW / 2));
@@ -404,7 +408,7 @@ window.PulseChart = {
         const ddPts = ddIndices.map(i => `${getX(i)},${peakYs[i]}`).join(' ');
         const athCeilPts = ddIndices.slice().reverse().map(i => `${getX(i)},${peakCeilY}`).join(' ');
 
-        out += `<polygon points="${ddPts} ${athCeilPts}" fill="var(--chart-down)" opacity="0.14"/>`;
+        out += `<polygon points="${ddPts} ${athCeilPts}" fill="url(#ddFadeGrad)"/>`;
 
         const lowX = getX(r.troughIdx);
         const lowY = Math.min(priceBottom - 2, mapY(candles[r.troughIdx].low));
